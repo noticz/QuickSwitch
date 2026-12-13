@@ -1,153 +1,276 @@
 ﻿/*
-    GUI updates global variables after user actions
-    and displays their values as checkboxes, options, etc.
+GUI updates global variables after user actions
+and displays their values as checkboxes, options, etc.
 
-    All values are saved to the INI only after clicking OK
+All values are saved to the INI only after clicking OK
 */
 
 ShowSettings() {
-	global
-	
-	ReadValues()
-	FromSettings := true
-	
-	; Options that affects subsequent controls
-	; Hide window border and header
-	Gui, -E0x200 -SysMenu -DPIScale +AlwaysOnTop +HwndGuiHwnd
-	Gui, Color, % GuiColor, % GuiColor
-	Gui, Font, q5, % MainFont           ; Clean quality
-	
-	if DarkTheme
-		Gui, Font, % "q5 c" InvertColor(GuiColor), % MainFont
-	
-	; Edit fields: fixed width, one row, max 6 symbols, no multi-line word wrap and vertical scrollbar
-	local edit := "w63 r1 -Wrap -vscroll"
-	
-	; Split settings to the tabs
-	Gui, Add, Tab3, -Wrap +Background +Theme AltSubmit vLastTabSettings Choose%LastTabSettings%, Menu|Theme|Short path|App
-	
-	/*
-		To align "Edit" fields to the right after the "Text" fields,
-		we memorize the YS position of the 1st "Text" fields using the "Section" keyword.
-		Then when all the controls on the left are added one after another,
-		we add "Edits" on the right starting from the memorized YS position.
-		The X position is chosen automatically depending on the length of the widest "Text" field.
-	*/
-	
-	;               type,     [ coordinates options     vVARIABLE       gGOTO       Section      ], title
-	Gui,    Tab,    1       ;───────────────────────────────────────────────────────────────────────────────────────────────────────
-	
-	Gui,    Add,    CheckBox,   gToggleShowAlways       vShowAlways     checked%ShowAlways%,        Always &show Menu
-	Gui,    Add,    CheckBox,                           vShowNoSwitch   checked%ShowNoSwitch%,      Show Menu if Menu options &disabled
-	Gui,    Add,    CheckBox,                         vShowAfterSettings checked%ShowAfterSettings%,Show Menu after &leaving settings
-	Gui,    Add,    CheckBox,                           vShowAfterSelect checked%ShowAfterSelect%,  Show Menu after selecting &path
-	
-	Gui,    Add,    CheckBox,   y+20 Section            vAutoSwitch     checked%AutoSwitch%,        &Always Auto Switch
-	Gui,    Add,    CheckBox,   x+8 yp                  vDeleteDialogs,                             &del dialogs config
-	Gui,    Add,    CheckBox,   xs                      vBlackListExe   checked%BlackListExe%,      &Black list: always add process, not the title
-	Gui,    Add,    CheckBox,                           vSendEnter      checked%SendEnter%,         &Close old-style file dialog after selecting path
-	Gui,    Add,    CheckBox,                           vPathNumbers    checked%PathNumbers%,       &Path numbers with shortcuts 0-9
-	
-	Gui,    Add,    Text,       y+20                                                  Section,      &Limit of displayed paths:
-	
-	Gui,    Add,    Edit,       ys-4 %edit% Limit4
-	Gui,    Add,    UpDown,     Range1-9999             vPathLimit,                                 %PathLimit%
-	
-	Gui,    Tab,    2       ;───────────────────────────────────────────────────────────────────────────────────────────────────────
-	
-	Gui,    Add,    CheckBox,                           vDarkTheme      checked%DarkTheme%,         Enable dark theme
-	
-	Gui,    Add,    Text,       y+20                                                  Section,      &Menu backgroud color (HEX)
-	Gui,    Add,    Text,       y+13,                                                               &Dialogs background color (HEX)
-	
-	Gui,    Add,    Edit,       ys-4 %edit% w90 Limit8      vMenuColor,                             %MenuColor%
-	Gui,    Add,    Edit,       y+4  %edit% w90 Limit8      vGuiColor,                              %GuiColor%    
-	
-	Gui,    Tab,    3       ;───────────────────────────────────────────────────────────────────────────────────────────────────────
-	
-	Gui,    Add,    Checkbox,   gToggleShortPath        vShortPath checked%ShortPath%  Section,     Show short path, indicate as
-	
-	Gui,    Add,    Text,       y+13                    vPathSeparatorText,                         Path &separator
-	Gui,    Add,    Text,       y+13                    vDirsCountText,                             Number of &dirs displayed
-	Gui,    Add,    Text,       y+13                    vDirNameLengthText,                         &Length of dir names
-	Gui,    Add,    Checkbox,   y+20                  vShowDriveLetter checked%ShowDriveLetter%,    Show &drive letter
-	Gui,    Add,    Checkbox,                      vShowFirstSeparator checked%ShowFirstSeparator%, Show &first separator
-	Gui,    Add,    Checkbox,                           vShortenEnd    checked%ShortenEnd%,         Shorten the &end
-	
-	Gui,    Add,    Edit,       ys-4 %edit% Limit       vShortNameIndicator,                        %ShortNameIndicator%
-	Gui,    Add,    Edit,       y+4  %edit% Limit       vPathSeparator,                             %PathSeparator%
-	
-	Gui,    Add,    Edit,       y+4  %edit% Limit4
-	Gui,    Add,    UpDown,     Range1-9999             vDirsCount,                                 %DirsCount%
-	Gui,    Add,    Edit,       y+4  %edit% Limit4
-	Gui,    Add,    UpDown,     Range1-9999             vDirNameLength,                             %DirNameLength%
-	
-	Gui,    Tab,    4       ;───────────────────────────────────────────────────────────────────────────────────────────────────────
-	
-	Gui,    Add,    CheckBox,                           vAutoStartup checked%AutoStartup%,          Launch at &system startup
-	
-	Gui,    Add,    Text,       y+20                                                    Section,    Open &menu by
-	Gui,    Add,    Text,       y+13,                                                               App &restart by
-	Gui,    Add,    Text,       y+21,                                                               Restart only &in
-	Gui,    Add,    Text,       y+13,                                                               Icon (&tray)
-	Gui,    Add,    Text,       y+13,                                                               Font (&GUI)
-	
-	edit := "w160 r1 -Wrap -vscroll"
-	
-	; Keyboard input controls
-	Gui,    Add,    Hotkey,     ys-6  %edit% w120       vMainKey                        Section,    %MainKey%
-	Gui,    Add,    Hotkey,     y+8   %edit% w120       vRestartKey,                                %RestartKey%
-	
-	; Toggles between keyboard and mouse input modes
-	Gui,    Add,    Button,     w22 ys                  gToggleMainMouse vMainMouseButton,          mouse
-	Gui,    Add,    Button,     w22                     gToggleRestartMouse vRestartMouseButton,    mouse
-	
-	Gui,    Add,    Edit,       xs    %edit% w185       vRestartWhere,                              %RestartWhere%
-	Gui,    Add,    Edit,       y+4   %edit% w185       vMainIcon,                                  %MainIcon%
-	Gui,    Add,    Edit,       y+4   %edit% w185       vMainFont,                                  %MainFont%
-	
-	; Mouse input controls
-	local mouse := GetMouseList("list")
-	
-	Gui,    Add,    ListBox,    xs ys+25 w120 h45       gGetMouseKey vMainMouse,                    %mouse%
-	Gui,    Add,    ListBox,    xs ys+60 w120 h45        gGetMouseKey vRestartMouse,                 %mouse%
-	
-	Gui,    Add,    Edit,       xs ys %edit% w120 ReadOnly      vMainKeyPlaceholder
-	Gui,    Add,    Edit,       y+8   %edit% w120 ReadOnly      vRestartKeyPlaceholder
-	
-	Gui,    Tab     ; BUTTONS   ────────────────────────────────────────────────────────────────────────────────────────────────────────
-	
-	Gui,    Add,    Button,     w74  xm+40      Default  gSaveSettings,                             &OK
-	Gui,    Add,    Button,     wp x+20 yp      Cancel   gCancel,                                   &Cancel
-	
-	if NukeSettings {
-		NukeSettings := false
-		Gui,  Add,    Button,     wp x+20 yp  gNukeSettings,   &Nuke
-	} else {
-		Gui,  Add,    Button,     wp x+20 yp  gResetSettings,  &Reset
-	}
-	
-	Gui,    Add,    Button,     wp xp+25 ym-4            gShowDebug,                                &Debug
-	
-	
-	; SETUP AND SHOW GUI        ────────────────────────────────────────────────────────────────────────────────────────────────────────
-	; Current checkbox state
-	ToggleShowAlways()
-	ToggleShortPath()
-	
-	InitMouseMode("MainMouseButton",    MainMice    != "",  MainMice)
-	InitMouseMode("RestartMouseButton", RestartMice != "",  RestartMice)
-	
-	if DarkTheme {
-		SetDarkTheme("&OK|&Cancel|&Nuke|&Debug|&Reset")
-	}
-	
-	; Get dialog position
-	local _winX, _winY, _pos := ""
-	WinGetPos, _winX, _winY,,, A
-	
-	if (_winX && _winY)
-		_pos := " x" _winX " y" _winY + 100
-	
-	Gui, Show, % "AutoSize" _pos, Settings
+    global
+    CloseFollowingPanel()
+    FollowDialog := 0
+    FromSettings := true
+
+    ; Options that affects subsequent controls
+    ; Hide window border and header
+    Gui, Destroy
+    Gui, % "+HwndSettingsId +AlwaysOnTop +LastFound -E0x200 -SysMenu +DPIScale"
+    Gui, Color, % GuiColor, % GuiColor
+    
+    local _fontOpt := ""
+    if (GuiColor != "")
+        _fontOpt .= " c" . ToHexString(InvertColor(ToHEX(GuiColor))) . " "
+
+    Gui, Font, % _fontOpt " q5 s" MainFontSize, % MainFont
+
+    ; The larger the font size and DPI, the wider the input fields
+    local _scale := (MainFontSize != 0) ? ((MainFontSize - 8) * 1.5) : 0
+
+    ; Edit fields: one row, no multi-line word wrap, no vertical scrollbar
+    local _noBorderOpt := " -E0x200 -Border "
+    local _input := _noBorderOpt . _fontOpt . " r1 -Wrap -vscroll w"
+    
+    local tiny   := _input . 4  * (10 + _scale)
+    local short  := _input . 12 * (10 + _scale)
+    local long   := _input . 17 * (10 + _scale)
+    
+    local updown := tiny   . " Limit2"
+    local clr    := short  . " Limit8"
+    local list   := "r4 w" . 12 * (10 + _scale) . _noBorderOpt . _fontOpt
+    
+    ; Split settings to the tabs
+    ; One row, no border
+    Gui, Add, Tab3, % "-Wrap +0x100 AltSubmit vLastTabSettings " _fontOpt " Choose" LastTabSettings, % "Menu|Theme|Short path|App|Reset"
+
+    /*
+        To align "Edit" fields to the right after the "Text" fields,
+        we memorize the YS position of the 1st "Text" fields using the "Section" keyword.
+        Then when all the controls on the left are added one after another,
+        we add "Edits" on the right starting from the memorized YS position.
+        The X position is chosen automatically depending on the length of the widest "Text" field.
+    */
+
+    ;         Control,    [ Coordinates / Callback          Variable              State / Section                ], Title
+    Gui, Tab, 1 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Gui, Add, Text,                                         vShowMenuAfterText,                                     Show menu after:
+    Gui, Add, CheckBox,                                     vShowNoSwitch         checked%ShowNoSwitch%,            &Disabling Auto Switch
+    Gui, Add, CheckBox,                                     vShowAfterSettings    checked%ShowAfterSettings%,       Leaving &settings
+    Gui, Add, CheckBox,                                     vShowAfterSelect      checked%ShowAfterSelect%,         Selecting &path
+    Gui, Add, CheckBox,     gToggleShowAlways               vShowAlways           checked%ShowAlways%,              Al&ways
+
+    GuiControlGet, Margin, pos, ShowMenuAfterText
+    Gui, Add, Text,         y+%MarginH%                                           Section,                          Auto Switch
+    Gui, Add, Edit,         ys-4  %updown%
+    Gui, Add, UpDown,       Range1-99                       vAutoSwitchIndex      Section,                          %AutoSwitchIndex%
+    Gui, Add, Text,         ys+4                            vCenteredText         Section,                          path from
+    Gui, Add, DropDownList, ys-3  w%MarginW%                vAutoSwitchTarget,                                      PinnedPaths|FavoritePaths|ManagersPaths|ClipboardPaths|MenuStack
+    GuiControl, % "ChooseString", % "AutoSwitchTarget",   % AutoSwitchTarget
+
+    GuiControlGet, Center, pos, CenteredText
+    Gui, Add, CheckBox,     y+%MarginH% x%MarginX%          vAutoSwitch           checked%AutoSwitch%,              &Always Auto Switch
+    Gui, Add, CheckBox,                                     vBlackListProcess     checked%BlackListProcess%,        Add all file dialogs of current app to &Black List
+    Gui, Add, CheckBox,                                     vSendEnter            checked%SendEnter%,               &Send Enter after switching path
+    Gui, Add, CheckBox,                                     vPathNumbers          checked%PathNumbers%,             Show paths &index && activate them with keys 0-9
+    Gui, Add, CheckBox,                                     vDeleteDuplicates     checked%DeleteDuplicates%,        &Delete duplicate paths
+
+    Gui, Add, Text,         y+%MarginH%                                           Section,                          &Limit of displayed paths
+    Gui, Add, Edit,         ys-4  %updown%
+    Gui, Add, UpDown,       Range1-9999                     vPathLimit,                                             %PathLimit%
+
+    Gui, Add, CheckBox, x%MarginX% y+%MarginH% vShowRecents checked%ShowRecents%, Show &recent folders
+    Gui, Add, Text, x%MarginX% y+%MarginH% Section, Number of recent &items
+    Gui, Add, Edit, ys-4 %updown% Limit4
+    Gui, Add, UpDown, Range0-9999 vNumberOfRecents, %NumberOfRecents%
+
+    Gui, Add, Text, x%MarginX% y+%MarginH% Section, Menu position beside dialog
+    Gui, Add, DropDownList, ys-4 w180 AltSubmit vMenuDockSide Choose%MenuDockSide%, Normal (over dialog)|Left of dialog|Right of dialog
+
+    Gui, Add, Text, x%MarginX% y+%MarginH% Section, When moving the dialog (Left/Right)
+    Gui, Add, DropDownList, ys-4 w210 AltSubmit vMenuFollowMode Choose%MenuFollowMode%, Normal popup|Reopen popup after dragging|Floating panel follows dragging
+
+    Gui, Tab, 2 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    ; Preserve this values
+    Last.DarkTheme    := DarkTheme
+    Last.MenuFont     := MenuFont
+    Last.MenuFontSize := MenuFontSize
+    Last.IconsDir     := IconsDir
+    Last.IconsSize    := IconsSize    
+    
+    Gui, Add, CheckBox,     x%MarginX% y+8  gSetSettingsInputColors vDarkTheme    checked%DarkTheme%,               Apply &dark theme
+    Gui, Add, Text,         y+%MarginH%                                           Section,                          &Menu color (HEX)
+    Gui, Add, Text,         y+12,                                                                                   &Settings color (HEX)
+    Gui, Add, Text,         y+12,                                                                                   &Menu font
+    Gui, Add, Text,         y+12,                                                                                   &Settings font
+    Gui, Add, CheckBox,     y+12  gToggleIcons              vShowIcons            checked%ShowIcons%,               Show &icons from
+
+
+    local _paletteIcon := Char(MainFont, Chr(0xD83C) . Chr(0xDFA8), Chr(0x23)) 
+    static installedFonts := GetInstalledFonts()
+    
+    Gui, Add, Edit,      ys-4     %clr%                     vMenuColor            Section,                          %MenuColor%
+    Gui, Add, Button,    x+m hp   gSetPickedColor           vMenuColorPick,                                       % _paletteIcon
+    Gui, Add, Edit,      xs y+4   %clr%                     vGuiColor,                                              %GuiColor%
+    Gui, Add, Button,    x+m hp   gSetPickedColor           vGuiColorPick,                                        % _paletteIcon
+
+    Gui, Add, ComboBox, xs  y+4   %list%                    vMenuFont,                                            % installedFonts
+    Gui, Add, Edit,     x+m yp    %updown%
+    Gui, Add, UpDown,       Range0-99                       vMenuFontSize,                                          %MenuFontSize%
+    Gui, Add, ComboBox, xs  y+4   %list%                    vMainFont,                                            % installedFonts
+    Gui, Add, Edit,     x+m yp    %updown%
+    Gui, Add, UpDown,       Range0-99                       vMainFontSize,                                          %MainFontSize%
+    
+    ; An empty menu font means system default, not a list entry to select.
+    GuiControl, % "Text", % "MainFont", % MainFont
+    GuiControl, % "Text", % "MenuFont", % MenuFont
+    
+    Gui, Add, Edit,      xs y+4   %short%                   vIconsDir             Section,                          %IconsDir%
+    Gui, Add, Edit,         ys    %updown%                  vIconsSizePlaceholder
+    Gui, Add, UpDown,       Range1-200                      vIconsSize,                                             %IconsSize%
+
+    Gui, Add, Text,         y+%MarginH%  x%MarginX%,                                                                Show sections in Menu:
+    Gui, Add, CheckBox,           gToggleFavorites          vShowFavorites        checked%ShowFavorites%,           Fa&vorites from
+    Gui, Add, Edit,      xs yp-5  %long%                    vFavoritesDir,                                          %FavoritesDir%
+
+    Gui, Add, CheckBox,     y+%_scale%    x%MarginX%        vShowPinned           checked%ShowPinned%,              &Pinned paths
+    Gui, Add, CheckBox,                                     vShowClipboard        checked%ShowClipboard%,           Paths from &Clipboard
+    Gui, Add, CheckBox,           gToggleManagersTabs       vShowManagers         checked%ShowManagers%,            &File managers paths
+
+    Gui, Add, Text,         y+10         xp+%MarginH%       vListerIndexText0     Section,                          only from
+    Gui, Add, Edit,         ys-4  %updown%                  vListerIndexText1
+    Gui, Add, UpDown,       Range0-999                      vListerIndex,                                           %ListerIndex%
+    Gui, Add, Text,         ys                              vListerIndexText2,                                      lister (&Z-order)
+
+    Gui, Add, CheckBox,     xs y+8                          vShowAllDesktops      checked%ShowAllDesktops%,         from all &virtual desktops
+    Gui, Add, CheckBox,                                     vActivePaneOnly       checked%ActivePaneOnly%,          only &from active pane
+    Gui, Add, CheckBox,                                     vActiveTabOnly        checked%ActiveTabOnly%,           only &the active tab
+    Gui, Add, CheckBox,                                     vShowLockedTabs       checked%ShowLockedTabs%,          show lock&ed tabs
+
+    Gui, Tab, 3 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Gui, Add, Checkbox,     gToggleShortPath                vShortPath    Section checked%ShortPath%,               &Show short path, indicate as
+
+    Gui, Add, Text,         y+13                            vPathSeparatorText,                                     Path &separator
+    Gui, Add, Text,         y+13                            vDirsCountText,                                         Number of &dirs displayed
+    Gui, Add, Text,         y+13                            vDirNameLengthText,                                     &Length of dir names
+    Gui, Add, Checkbox,     y+%MarginH%                     vShowDriveLetter      checked%ShowDriveLetter%,         Show &drive letter
+    Gui, Add, Checkbox,                                     vShowFirstSeparator   checked%ShowFirstSeparator%,      Show &first separator
+    Gui, Add, Checkbox,                                     vShortenEnd           checked%ShortenEnd%,              Shorten the &end
+
+    Gui, Add, Edit,         ys-4 %tiny%                     vShortNameIndicator,                                    %ShortNameIndicator%
+    Gui, Add, Edit,         y+4  %tiny%                     vPathSeparator,                                         %PathSeparator%
+
+    Gui, Add, Edit,         y+4  %tiny%     Limit4
+    Gui, Add, UpDown,       Range1-9999                     vDirsCount,                                             %DirsCount%
+    Gui, Add, Edit,         y+4  %tiny%     Limit4
+    Gui, Add, UpDown,       Range1-9999                     vDirNameLength,                                         %DirNameLength%
+
+    Gui, Tab, 4 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    
+    Last.AutoStartup := AutoStartup
+    Gui, Add, CheckBox,                                     vAutoStartup          checked%AutoStartup%,             Launch at &system startup
+
+    Gui, Add, Text,         y+%MarginH%                                           Section,                          &Pin path (hold && click)
+    Gui, Add, Text,,                                                                                                &Show menu in dialog
+    Gui, Add, Text,,                                                                                                Show menu every&where
+    /*
+    Keyboard input or selecting mouse keys is performed by 4 elements:
+    - Hotkey: allows to input keyboard shortcut.
+    - Listbox: allows to select the mouse buttons or shortcuts.
+    - Placeholder: displays the mouse button selected in Listbox.
+    - Button: toggles Listbox and Placeholder visibility
+    See the implementation and documentation in Lib\SettingsMouse.ahk
+    */
+    local listbox := list  " wp xp yp+" MarginH + 9
+
+    Gui, Add, Edit,         ys-4  %short%    ReadOnly       vPinKey               Section                         ; Dummy for positioning
+    Gui, Add, Edit,      xp yp    %short%    ReadOnly       vPinMousePlaceholder,                                 % PinMousePlaceholder
+    Gui, Add, ListBox,            %listbox%  gGetMouseKey   vPinMouseListBox,                                     % GetMouseList("pinList")
+    Gui, Add, Button,       ys              gTogglePinMouse vPinMouseButton,                                        mouse
+
+    Gui, Add, Hotkey,    xs y+8   %short%                   vMainKey              Section,                        % MainKey
+    Gui, Add, Edit,      xp yp    %short%    ReadOnly       vMainMousePlaceholder,                                % MainMousePlaceholder
+    Gui, Add, ListBox,            %listbox%  gGetMouseKey   vMainMouseListBox,                                    % GetMouseList("mouseList")
+    Gui, Add, Button,    hs   ys           gToggleMainMouse vMainMouseButton,                                       mouse
+
+    Gui, Add, Hotkey,    xs y+8   %short%                   vEnforceKey           Section,                        % EnforceKey
+    Gui, Add, Edit,      xp yp    %short%    ReadOnly       vEnforceMousePlaceholder,                             % EnforceMousePlaceholder
+    Gui, Add, ListBox,            %listbox%  gGetMouseKey   vEnforceMouseListBox,                                 % GetMouseList("mouseList")
+    Gui, Add, Button,    hs   ys        gToggleEnforceMouse vEnforceMouseButton,                                    mouse
+
+;@Ahk2Exe-IgnoreBegin
+    Gui, Add, Hotkey,    xs y+8   %short%                   vRestartKey           Section,                        % RestartKey
+    Gui, Add, Edit,         xp yp %short%    ReadOnly       vRestartMousePlaceholder,                             % RestartMousePlaceholder
+    Gui, Add, ListBox,            %listbox%  gGetMouseKey   vRestartMouseListBox,                                 % GetMouseList("mouseList")
+    Gui, Add, Button,       ys          gToggleRestartMouse vRestartMouseButton,                                    mouse
+    Gui, Add, Text,    x%MarginX% ys+4,                                                                             &Restart app by
+;@Ahk2Exe-IgnoreEnd
+    Gui, Add, Edit,xs y+%MarginH% %long%                    vMainIcon             Section,                        % MainIcon
+    Gui, Add, Text,    x%MarginX% ys+4,                                                                             Icon (t&ray)
+;@Ahk2Exe-IgnoreBegin
+    Gui, Add, Edit,        xs y+8 %long%                    vRestartWhere,                                        % RestartWhere
+    Gui, Add, Text,    x%MarginX% yp+4,                                                                             &Restart only in
+    Gui, Add, CheckBox,y+%MarginH%                          vShowAfterRestart     checked%ShowAfterRestart%,        Show &Menu after restart
+    Gui, Add, CheckBox,                                     vShowUiAfterRestart   checked%ShowUiAfterRestart%,      Show &settings after restart
+    Gui, Add, CheckBox,                                     vSaveLastTab          checked%SaveLastTab%,             Open &last settings tab after restart
+    Gui, Add, CheckBox,                                     vSaveUiPosition       checked%SaveUiPosition%,          Save settings window position
+
+    Gui, Add, CheckBox,y+%MarginH%                          vShowOpenDialog       checked%ShowOpenDialog%,          Open "Op&en" dialog before Menu
+    Gui, Add, CheckBox,                                     vShowSaveAsDialog     checked%ShowSaveAsDialog%,        Open "&Save As" dialog before Menu
+;@Ahk2Exe-IgnoreEnd
+
+    Gui, Tab, 5 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Gui, Add, Text,,                                                                                                Delete from configuration:
+    Gui, Add, CheckBox,     y+%MarginH%                     vDeleteDialogs,                                         &Black List and Auto Switch
+    Gui, Add, CheckBox,                                     vDeleteFavorites,                                       &Favorite paths
+    Gui, Add, CheckBox,                                     vDeletePinned,                                          &Pinned paths
+    Gui, Add, CheckBox,                                     vDeleteClipboard,                                       &Clipboard paths
+    Gui, Add, CheckBox,                                     vDeleteKeys,                                            &Hotkeys and mouse buttons
+    Gui, Add, CheckBox,     y+%MarginH%                     vNukeSettings,                                          Nuke &configuration
+
+    Gui, Tab ; BUTTONS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    local button := NukeSettings ? "Nuke" : "Reset"
+    NukeSettings := false
+
+    Gui, Add, Button, % "x" (CenterX / 1.7) " w" CenterW " gSaveSettings     vSaveButton    Default", % "&OK"
+    Gui, Add, Button, % "x+" CenterH " yp wp             gGuiEscape          vCancelButton",          % "&Cancel"
+    Gui, Add, Button, % "x+" CenterH " yp wp             g" button "Settings vResetButton",           % "&" button
+
+    ; SETUP AND SHOW GUI ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    ; Current checkbox state
+    ToggleShowAlways()
+    ToggleIcons()
+    ToggleFavorites()
+    ToggleShortPath()
+    ToggleManagersTabs()
+
+    ; Toggle between mouse and keyboard input mode
+    InitMouseMode("Pin",     true)  ; Mouse buttons only
+    InitMouseMode("Main",    MainMousePlaceholder    != "")
+    InitMouseMode("Enforce", EnforceMousePlaceholder != "")
+
+    ; Apply themes
+    InitControlsColorsHandlers()
+    if (DarkTheme) {
+        SetImmersiveDarkMode(SettingsId)  ; dark Titlebar
+        SetDarkTheme(-1)
+    }
+    
+
+    GuiControlGet, Bottom, % "pos", % "ResetButton"
+    local _pos := CalculateGuiPosition(CenterX, BottomY)
+
+;@Ahk2Exe-IgnoreBegin
+    InitMouseMode("Restart", RestartMousePlaceholder != "")
+
+    ; This option should override any enforced coordinates
+    if SaveUiPosition && UiPosX && UiPosY
+        _pos := "x" UiPosX " y" UiPosY
+;@Ahk2Exe-IgnoreEnd
+    
+    Gui, Show, % "AutoSize " _pos, Settings    
 }

@@ -2,7 +2,16 @@
 *.log
 *.ini
 *.csv
+*.lnk
 /old*/
 /reserv*/
 /Releas*/
+/AHK-Studio Backup/
+**/ErrorFixBackup-*/
+/work/
+/outputs/
 source.ahk
+Validate.ahk
+*Check.ahk
+*-result.txt
+*-notes.txt

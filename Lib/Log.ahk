@@ -1,26 +1,44 @@
-/*
-    Contains functions for getting information about the app's operation and additional information.
-    Any user notification functions should be placed here.
-    "ErrorsLog" param must be a path to a write-accessible file (with any extension)
-    Library must be imported first!
+﻿/*
+LIBRARY MUST BE IMPORTED FIRST!
+
+Contains functions for displaying and dumping errors, tracing application execution.
+Any user notification functions should be placed here.
+All unexpected exceptions should passed to `LogException()` in the `catch {}` block. 
+All expected exceptions should be passed to `LogError()` with a short friendly message, brief reason and technical details.
+
+"ErrorsLog" param must be a path to a write-accessible file (with any extension).
  */
 
 MsgWarn(_text) {
     ; Yes/No, Warn icon, default is "No", always on top without title bar
     MsgBox, % (4 + 48 + 256 + 262144),, % _text
-    IfMsgBox yes
+    IfMsgBox, % "yes"
         return true
 
     return false
 }
 
-LogError(_message := "Unknown error", _what := "LogError", _extra := "") {
-    return LogException(Exception(_message, _what, _extra), 2)
+MsgError(_text) {
+    MsgBox, % (4 + 16 + 262144),, % _text
+    IfMsgBox, % "yes"
+        return true
+
+    return false
 }
 
-LogException(_ex, _offset := 1) {
+LogError(_message := "Unknown error", _what := "LogError", _extra := "", _silent := false) {
+    return LogException(Exception(_message, _what, _extra), 2, _silent)
+}
+
+LogDebug(_text := ">") {
+    ; ToolTip % _text
+    _text := "[DEBUG] " _text
+    return LogException(Exception(_text), 2, true)
+}
+
+LogException(_ex, _offset := 1, _silent := false) {
     ; Accepts Exception / any custom object with similar attributes
-    global ErrorsLog, ScriptName
+    global ErrorsLog, ErrorsCount, ScriptName
 
     ; Generate call stack
     _stack := ""
@@ -39,59 +57,169 @@ LogException(_ex, _offset := 1) {
     _what := _ex.what
     _msg  := _ex.message
 
-    FormatTime, _date,, dd.MM HH:mm:ss
+    FormatTime, _date,, % "dd.MM HH:mm:ss"
     try FileAppend, % _date "    [" _stack _what "]    " _msg "    " _ex.extra "`n", % ErrorsLog
 
-    TrayTip, % ScriptName ": " _what " error", % _msg,, 0x2
-    return false
+    if !_silent
+        TrayTip, % ScriptName ": " _what " error", % _msg,, 0x2
+    
+    ++ErrorsCount
+    return ""
 }
 
 LogInfo(_text, _silent := false) {
     global ErrorsLog, ScriptName
 
-    FormatTime, _date,, dd.MM HH:mm:ss
+    FormatTime, _date,, % "dd.MM HH:mm:ss"
     try FileAppend, % _date "    " _text "`n", % ErrorsLog
 
-    if !_silent
+    if !_silent {
+        ; ToolTip % _text
         TrayTip, % ScriptName " log", % _text
+    }
+
+    return ""
+}
+
+LogHeader() {
+    ; Header with information about OS and script
+    global ErrorsLog, ScriptRepo, IssueTracker
+    NT_VERSION  := "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+
+    _name    := A_OSType
+    _version := ""
+    _build   := A_OSVersion
+    _lang    := A_Language
+    _bitness := A_Is64bitOS ? "64-bit" : "32-bit"
+
+    try RegRead, _version, % NT_VERSION, % "DisplayVersion"
+    try RegRead, _build,   % NT_VERSION, % "CurrentBuild"
+    try RegRead, _lang, % "HKEY_CURRENT_USER\Control Panel\International", % "LocaleName"
+
+    ; "ProductName" registry key shows incorrect OS name
+    ; https://dennisbabkin.com/blog/?t=how-to-tell-the-real-version-of-windows-your-app-is-running-on#ver_string
+    try if !(_name := DllCall("winbrand.dll\BrandingFormatString", "str", "%WINDOWS_LONG%", "str")) {
+        try RegRead, _name, % NT_VERSION, % "ProductName"
+    }
+
+    FileAppend, % "
+    (LTrim
+    Report about error: " IssueTracker "
+    AHK " A_AhkVersion "
+    " _name " " _version " | " _build " " _bitness " " _lang "
+    )", % ErrorsLog
+}
+
+LogVersion(_enforce := false) {
+    global INI, ErrorsLog, ScriptVersion
+    
+    _version := A_ScriptName " x" (A_PtrSize * 8) " v" ScriptVersion
+    _lastVersion := ""
+    
+    if IsFile(INI) {
+        _lastVersion := ReadValue("Version", "App", A_Space)
+        try WriteValue("Version", _version, "App")
+    }
+    
+    if (_enforce || _lastVersion != _version) {
+        FileAppend, % "`n`n" _version "`n`n", % ErrorsLog
+    }
+}
+
+ClearLog(_maxSize := 7000) {
+    global ErrorsLog
+
+    try {
+        FileGetSize, _size, % ErrorsLog, B
+        if (_size < _maxSize)
+            return ""
+
+        _date := ""
+        try {
+            FileGetTime, _date, % ErrorsLog, M
+            FormatTime, _date, % _date, % "dd.MM HH:mm:ss"
+        }
+
+        FileRecycle, % ErrorsLog
+        Sleep, 500
+        return Format("The previous log has been deleted "
+                    . "({} KB, last modified {}). See Recycle Bin"
+                    , _size, _date)
+
+    } catch _ex {
+        return LogError("Unable to clean the log"
+                      , "Log cleanup"
+                      , _ex.what " " _ex.message " " _ex.extra)
+    }
 }
 
 InitLog() {
-    global INI, ErrorsLog, ScriptName
+    global INI, ErrorsLog
 
-    ; Clean log
-    if FileExist(ErrorsLog) {
-        FileGetSize, _size, % ErrorsLog, K
-        if (_size > 8) {
-            FileRecycle, % ErrorsLog
-            Sleep, 500
+    try {
+        ; Clear the log
+        _logClearedMsg := ""
+        if IsFile(ErrorsLog)
+            _logClearedMsg := ClearLog()
+
+        ; Create log after cleanup / first launch
+        if !IsFile(ErrorsLog) {
+            LogHeader()
+            LogVersion(true)
+        } else {            
+            LogVersion(false)
         }
-    }
 
-    ; Create again after cleanup / first launch
-    if !FileExist(ErrorsLog) {
-        try FileAppend, % "
-        (LTrim
-            Report about error: https://github.com/JoyHak/QuickSwitch/issues/new?template=bug-report.yaml
-            AHK " A_AhkVersion "
-            " A_ScriptName "
-            
-        )", % ErrorsLog
-        
-        return
-    }
+        if _logClearedMsg
+            LogInfo(_logClearedMsg, "NoTrayTip")
 
-    ; Does the cur. dir. match the dir. of the script
-    ; That previously created this log?
-    _curPath := A_ScriptFullPath
-    IniRead, _lastPath, % INI, App, LastPath
-    switch (_lastPath) {
-        case _curPath:
-        case "ERROR": 
-            return
-        default:
-            ; New info about the script
-            try IniWrite, % _curPath, % INI, App, LastPath
-            try FileAppend, % "`n`n`n" A_ScriptName "`n`n", % ErrorsLog
+    } catch _ex {
+        LogError("Unable to initialize the log"
+               , "Log init"
+               , _ex.what " " _ex.message " " _ex.extra)
     }
 }
+
+InitWelcomeMessage() {
+    ; Displays welcome notification if no errors occured
+    global IsNewUser, ErrorsLog, ErrorsCount, ScriptName
+    static REG_PATH := "HKEY_CURRENT_USER\Software\QuickSwitch"
+    
+    if !IsNewUser {
+        return true
+    }
+    if (ErrorsCount >= 1) {
+        return false
+    }
+    
+    _key := ""
+    try RegRead, _key, % REG_PATH, % "SuppressWelcomeMessage"
+    if _key
+        return true
+    
+    try {        
+        TrayTip, % ScriptName " installed successfully", % "
+        (LTrim Join`s
+        Open any file dialog (e.g. open notepad.exe and press Ctrl+Shift+S).`n`n
+        Press Ctrl+Q to open the Menu.
+        )", 100
+        
+        IsNewUser := false
+        try RegWrite, % "REG_DWORD", % REG_PATH, % "SuppressWelcomeMessage", 1
+        return true
+    }
+    return false
+}
+
+;@Ahk2Exe-IgnoreBegin 
+Timer(R := 0) {
+    /*
+    Measure script performance
+    Start: Timer(1).
+    Save:  Timer(0)
+    */
+
+    static P := 0, F := 0, Q := DllCall("QueryPerformanceFrequency", "Int64P", F)
+    return !DllCall("QueryPerformanceCounter", "Int64P", Q) + (R ? (P := Q) / F : (Q - P) / F)
+}
+;@Ahk2Exe-IgnoreEnd

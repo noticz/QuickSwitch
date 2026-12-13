@@ -1,7 +1,7 @@
 ﻿/*
-    Contains getters whose names correspond to classes of known file managers.
-    All functions add values to the array by reference.
-    "winId" param must be existing window uniq ID (window handle / HWND)
+Contains getters whose names correspond to classes of known file managers.
+All functions add options to the array by reference. See implementation and documentation in Lib\MenuFrontend.ahk
+"winId" param must be existing window uniq ID (window handle / HWND)
 */
 
 GroupAdd, ManagerClasses, ahk_class TTOTAL_CMD
@@ -9,113 +9,220 @@ GroupAdd, ManagerClasses, ahk_class CabinetWClass
 GroupAdd, ManagerClasses, ahk_class ThunderRT6FormDC
 GroupAdd, ManagerClasses, ahk_class dopus.lister
 
-
-TTOTAL_CMD(ByRef winId, ByRef array) {
-    return GetTotalPaths(winId, array)
+CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
+    ; Analyzes the attributes of the Explorer COM object. 
+    ; Searches for active tab using Explorer window title. 
+    ; Returns number of added paths
+    _title := WinGetTitle(winId)
+    ; COM wrappers release their references automatically when this function returns.
+    _shellApp := ComObjCreate("Shell.Application")
+    return CollectExplorerPaths(_shellApp.windows, winId, _title, paths, _activeTabOnly)
 }
 
-CabinetWClass(ByRef winId, ByRef array) {
-    ; Analyzes open Explorer windows (tabs) and looks for non-virtual paths
-
-    try {
-        for _win in ComObjCreate("Shell.Application").windows {
-            if (winId = _win.hwnd) {
-                _path := _win.document.folder.self.path
-                if !InStr(_path, "::{") {
-                    array.push(_path)
-                }
-            }
+CollectExplorerPaths(windows, winId, title, ByRef paths, activeTabOnly := false) {
+    activePath := false
+    initialLength := paths.Length()
+    for explorer in windows {
+        ; A disconnected Shell.Windows entry must not discard other windows.
+        try {
+            if (winId != explorer.hwnd)
+                continue
+            location := explorer.locationURL
+            path := false
+            if location
+                path := [explorer.document.folder.self.path, "Explorer"]
+            locationName := explorer.locationName
+        } catch explorerError {
+            continue
         }
-        _win := ""
+        if (!activePath && title == locationName) {
+            if activeTabOnly {
+                if path {
+                    paths.Push(path)
+                    return 1
+                }
+                return 0
+            }
+            activePath := path
+            continue
+        }
+        if (!activeTabOnly && path)
+            paths.Push(path)
     }
+    if activePath
+        paths.InsertAt(initialLength + 1, activePath)
+    return paths.Length() - initialLength
 }
 
 ;─────────────────────────────────────────────────────────────────────────────
 ;
-ThunderRT6FormDC(ByRef winId, ByRef array) {
+ThunderRT6FormDC(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
 ;─────────────────────────────────────────────────────────────────────────────
     ; Sends script to XYplorer and parses the clipboard.
-    ; Save clipboard to restore later
-    _clipSaved := ClipboardAll
-    Clipboard  := ""
+    ; Returns number of added paths.
 
-    static script := "
-    ( LTrim Join Comments
-        ::$paths = <get tabs_sf | a>, 'r'`;         ; Get tabs from the active panel, resolve native variables
-        if (get('#800')) {                          ; Second panel is enabled
-            $paths .= '|' . <get tabs_sf | i>`;     ; Get tabs from second panels
+    ; Save clipboard to restore later
+    _clipSaved  := ClipboardAll
+    A_Clipboard := ""
+
+    _script := !_activeTabOnly ? "
+    ( LTrim Join Comments 
+      ::$activePaneOnly = " _activePaneOnly "`;
+        $showLockedTabs = " _showLockedTabs "`;
+        
+        $allPaths = <get tabs | a>, 'r'`;           ; Get tabs from the active panel, resolve native variables
+        if (!$activePaneOnly && Get('#800')) {      ; Second pane is enabled
+            $allPaths .= '|' . <get tabs | i>`;     ; Get tabs from second pane
         }
-        $reals = ''`;
-        foreach($path, $paths, '|') {               ; Path separator is |
-            $reals .= '|' . pathreal($path)`;       ; Get the real path (XY has special and virtual paths)
+
+        $realPaths = ''`;
+        $activePath = ''`;
+        $activeIndex = Tab('get')`;
+        $index = 0`;
+
+        ForEach($path, $allPaths, '|') {            ; Path separator is |
+            $index++`;
+
+            if (!Exists($path)
+             || !$showLockedTabs
+             && (Tab('get', 'flags', $index) % 4 > 0)) {
+                continue`;                          ; Exclude this tab
+            }
+            if ($index == $activeIndex) {
+                $activePath = '|' . PathReal($path)`;  ; Save the active tab to insert it as first later
+            } else {
+                $realPaths .= '|' . PathReal($path)`;  ; Get the real path (XY has special and virtual paths)                
+            }
         }
-        $reals = trim($reals, '|', 'L')`;           ; Remove the extra  | from the beginning of $reals
-        copytext $reals`;                           ; Place $reals to the clipboard, faster then copydata
+
+        $realPaths = Trim($activePath . $realPaths, '| ')`;
+        if ($realPaths) {
+            CopyText $realPaths`;                   ; Place to the clipboard. It's faster then CopyData
+        } else {
+            CopyText 'unset'`;                      ; No available tabs
+        }
+    )" : "
+    ( LTrim Join        
+      ::$showLockedTabs = " _showLockedTabs ";
+        
+        if (!Exists(<curpath>)
+         || !$showLockedTabs
+         && (Tab('get', 'flags') % 4 > 0)) {
+            CopyText 'unset';
+        } else {
+            CopyText <curpath>;
+        }
     )"
 
-    SendXyplorerScript(winId, script)
-
-    ; Try to fetch clipboard data
+    SendXyplorerScript(winId, _script)
     ClipWait 1
-    _clip     := Clipboard
-    Clipboard := _clipSaved
+    
+    _clip       := A_Clipboard
+    A_Clipboard := _clipSaved
 
     ; Retry if empty
     static attempts := 0
-    if !(_clip || (attempts = 3)) {
-        attempts++
-        return ThunderRT6FormDC(winId, array)
-    }
+    if (!_clip && (++attempts != 4))
+        return ThunderRT6FormDC(winId, paths, _activePaneOnly, _activeTabOnly, _showLockedTabs)
+
+    if (!_clip || (_clip = "unset"))
+        return 0
 
     attempts := 0
+    _length  := paths.Length() + 1
+    
     Loop, parse, _clip, `|
-        array.push(A_LoopField)
-
+    {
+        paths.push([A_LoopField, "Xyplorer"])
+        if _activeTabOnly
+            return 1
+    }
+    
+    return paths.length() - _length + 1
 }
 
 ;─────────────────────────────────────────────────────────────────────────────
 ;
-Dopus(ByRef winId, ByRef array) {
+Dopus(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
 ;─────────────────────────────────────────────────────────────────────────────
-    ; Analyzes the text of address bars of each tab using MS C++ functions.
-    ; Searches for active tab using DOpus window title
-
-    WinGetTitle, _title, ahk_id %winId%
-
-    ; Each tab has its own address bar, so we can use it to determine the path of each tab
+    /*
+    Analyzes the address bars of each tab using WinApi functions:
+    - if the text matches the window title => this is the active tab;
+    - if the position of others match the pos. of the active one => this is the active pane.
+    Returns number of added paths.
+    
+    Each tab has its own address bar, so we can use it to determine the path of each tab
+    */    
     static ADDRESS_BAR_CLASS := "dopus.filedisplaycontainer"
+    ; Find the first address bar ID
+    ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw
+    if !(_startId := DllCall("FindWindowExW", "ptr", winId, "ptr", 0, "str", ADDRESS_BAR_CLASS, "ptr", 0))
+        return 0
+        
     ; Defined in AutoHotkey source
     static WINDOW_TEXT_SIZE := 32767
-    VarSetCapacity(_text, WINDOW_TEXT_SIZE * 2)
+    VarSetCapacity(_text,  WINDOW_TEXT_SIZE << 1)
+    VarSetCapacity(_title, WINDOW_TEXT_SIZE << 1)
 
-    ; Find the first address bar HWND
-    ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw
-    _previousHwnd := DllCall("FindWindowExW", "ptr", winId, "ptr", 0, "str", ADDRESS_BAR_CLASS, "ptr", 0)
-    _startHwnd    := _previousHwnd
-    _paths        := []
-    _active       := 1
+    ; Get window title (fast)
+    ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtextw
+    DllCall("GetWindowTextW", "ptr", winId, "str", _title, "int", WINDOW_TEXT_SIZE)
 
-    loop, 100 {
-        ; Pass every HWND to GetWindowText() and get the content
-        ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtextw
-        if DllCall("GetWindowTextW", "ptr", _previousHwnd, "str", _text, "int", WINDOW_TEXT_SIZE) {
-            _paths.push(_text)
-
-            if InStr(_text, _title)
-                _active := A_Index
+    _length := paths.length()
+    _activePath := ""
+    _activePosX := _activePosY := 0
+    
+    ; Pass every address bar ID to GetWindowTextW() and get it's text
+    GetWindowText:
+    _currentId  := _startId
+    
+    loop {   
+        if !(DllCall("GetWindowTextW", "ptr", _currentId, "str", _text, "int", WINDOW_TEXT_SIZE))
+            continue
+        
+        _path := [_text, "Dopus"]
+        if (!_activePath
+          && _title == SubStr(_text, 1 + InStr(_text, "\",, -1))) {                 
+            if _activeTabOnly {
+                paths.push(_path)
+                return 1
+            }
+            
+            _activePath := _path            
+            if !_activePaneOnly 
+                continue
+                
+            ; Store the position and restart the loop to compare it with the others position
+            try ControlGetPos, _activePosX, _activePosY,,,, % "ahk_id " _currentId
+            if (_activePosX = "" || _activePosY = "") {
+                ; Unable to get                
+                _activePaneOnly := false
+            }
+            goto GetWindowText            
         }
-        _nextHwnd := DllCall("FindWindowExW", "ptr", winId, "ptr", _previousHwnd, "str", ADDRESS_BAR_CLASS, "ptr", 0)
+        
+        if _activeTabOnly
+            continue
+            
+        if _activePaneOnly { 
+            ; Compare the position of the active one with the current one
+            if (_activePosX = 0 || _activePosY = 0 
+             || _activePath[1] = _path[1]) {
+                ; Not found yet              
+                continue
+            }
+            ControlGetPos, _posX, _posY,,,, % "ahk_id " _currentId            
+            if (_posX != _activePosX || _posY != _activePosY)
+                continue
+        }
+        
+        paths.push(_path)
+        
+        ; The loop iterates through all the tabs over and over again, so we must stop when it repeats
+    } until (_startId = (_currentId := DllCall("FindWindowExW", "ptr", winId, "ptr", _currentId, "str", ADDRESS_BAR_CLASS, "ptr", 0)))
 
-        ; The loop iterates through all the tabs over and over again,
-        ; so we must stop when it repeats
-        if (_nextHwnd = _startHwnd)
-            break
+    if _activePath
+        paths.insertAt(_length + 1, _activePath)
 
-        _previousHwnd := _nextHwnd
-    }
-
-    ; Push the active tab to the global array first
-    ; Remove duplicate and add the remaining tabs
-    array.push(_paths.removeAt(_active))
-    array.push(_paths*)
+    return paths.length() - _length
 }

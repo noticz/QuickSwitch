@@ -1,0 +1,67 @@
+# Changelog
+
+## 1.9.22 Improved — 2026-12-13 (beta)
+
+This fork is based on [JoyHak/QuickSwitch 1.9.22](https://github.com/JoyHak/QuickSwitch/tree/2ff907934b882bb7fb7f24b0fb0dadc67d0cf0c6). Upstream marks this version as a beta. The script's numeric version remains 1.9.22; “Improved” identifies this fork. Only the Improved implementation is maintained.
+
+### Updated upstream base
+
+- Updated the fork from its 1.9.19 development base to the current 1.9.22 source, replacing the older 1.7.4 entry point previously on this repository's main branch.
+- Retained upstream Total Commander encoding corrections and improved configuration-file discovery.
+- Retained the expanded icon-format support and icon cache, font selection, and updated theme handling.
+- Retained the enforced menu's remembered position, default file-manager handling from the desktop, and hiding of dialog-only options when no file dialog is active.
+- Retained upstream changes to pinned-path write-error reporting and window/process helpers.
+
+### Added: recent folders
+
+- Added a Recent folders section, an enable checkbox, and a numeric count with up/down controls. The default count is five.
+- Read Windows Recent shortcuts in newest-first order, using the folder target or the parent directory of a file target.
+- Exclude folders already represented by open file managers, favorites, or pinned folders, including pinned and favorite paths hidden by the display limit.
+- Normalize case, slash direction, and trailing separators when comparing paths.
+- Skip a parent folder when a valid, more specific descendant is also a recent-folder candidate.
+- Share the existing total path limit with pinned, favorite, file-manager, and clipboard paths. Apply the remaining allowance before adding recent entries.
+- Bind recent-folder actions to their full paths while keeping displayed labels shortened.
+
+### Added: positioning and floating panel
+
+- Added normal, left-of-dialog, and right-of-dialog placement settings.
+- Shift the file dialog horizontally when there is room for both windows but not enough room on the selected side. If both cannot fit, keep the panel on screen with overlap as a fallback.
+- Added normal popup, reopen-after-dragging, and floating-panel follow modes.
+- Added a small close button, mouse-wheel scrolling, keyboard selection, and pinning support to the floating panel.
+- Use the dialog's visible frame bounds for flush side alignment and matching panel height. Keep the panel aligned when the dialog moves.
+- Use compact text, extra panel width, section headings, separators, and icons based on the native menu.
+
+### Fixed
+
+- **Closed-dialog owner error:** validate the dialog before creating its floating panel and handle the race where the dialog closes during panel creation. Cancel panel setup and clean up resources when its owner disappears.
+- **Explorer `0x80004005` errors:** isolate property reads for each Explorer entry. A disconnected or inaccessible entry no longer aborts collection of later valid entries. Preserve active-tab filtering and ordering.
+- Remove the older recent-folder injection from favorites, which produced duplicate entries with different icons.
+- Assign path icons by menu position and distinguish shortened-label collisions without appending an unshortened full path.
+- Refresh file-manager paths when rebuilding the menu and show when the total path limit hides entries.
+- Restore the bundled tray icon when the configured icon is blank, while retaining custom icon support.
+- Reduce panel flicker with buffered painting, redraw only affected hover rows, and avoid redundant window moves.
+- Resolve local/global variable-name warnings in docking code.
+- Allow settings to open when the menu-font field is blank (system default).
+- Load the Windows theme libraries before resolving their functions, and guard unavailable theme entry points.
+
+### Performance
+
+- Cache resolved shortcut targets by modification timestamp and size.
+- Warm the shortcut cache at startup and refresh it every two seconds while recent folders are enabled.
+- Read local shortcut metadata instead of checking every historical target. Limit live existence checks to folders relevant to selection and ancestor filtering.
+
+### Compatibility and validation
+
+- Requires AutoHotkey v1.1.37.02 Unicode; this is not an AutoHotkey v2 script.
+- Existing configuration values are retained. Missing new settings receive defaults.
+- Passed the full-script load check, simulated closed-owner and disconnected-Explorer regression checks, menu-limit and duplicate checks, settings persistence and settings-window checks, and synthetic left/right panel alignment tests.
+- Panel checks verified movement, equal visible height, no side gap, icon extraction, compact font size, and the close button.
+- Real application dialogs, mixed-DPI displays, and all supported third-party file managers still need broader testing.
+
+### Known limitations
+
+- Windows Recent does not record every Explorer navigation. The cache follows the shortcuts Windows creates or updates.
+- The shortcut cache is warmed; menu-time filtering and relevant folder existence checks still run. Unavailable network locations can therefore cause delays.
+- Reopen a visible menu or panel to refresh its entries.
+- The floating panel is custom drawn, so it can differ from a native menu under some themes or DPI settings.
+- Personal configuration, favorite shortcuts, error logs, screenshots, editor backups, and temporary test artifacts are not included in this publication.

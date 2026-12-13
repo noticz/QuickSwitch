@@ -1,96 +1,52 @@
-﻿/*
-    Contains functions that feeds specific dialog.
-    GetFileDialog() returns the FuncObj to call it later
-    and feed the current dialog.
-
-    "editId" param must be existing Edit control uniq ID (handle)
-    "path"   param must be a string valid for any dialog
-*/
-
-FeedDialogGENERAL(ByRef sendEnter, ByRef editId, ByRef path, ByRef attempts := 3) {
-    ; Always send "Enter" key to the General dialog
-    static SEND_ENTER := true
-    return FeedDialogSYSTREEVIEW(SEND_ENTER, editId, path, attempts)
-}
-
-;─────────────────────────────────────────────────────────────────────────────
-;
-FeedDialogSYSTREEVIEW(ByRef sendEnter, ByRef editId, ByRef path, ByRef attempts := 3) {
-;─────────────────────────────────────────────────────────────────────────────
+﻿FillDialog(ByRef editId, ByRef path, _sendEnter := false) {
+    ; Fills Edit field by specified handle with "path".
     ; Read the current text in the "File Name"
-    ControlGetText, _fileName,, ahk_id %editId%
+    ControlGetText, _fileName,, % "ahk_id " editId
 
-    Loop, % attempts {
-        ; Change current path
-        ControlFocus,, ahk_id %editId%
-        ControlSetText,, % path, ahk_id %editId%
-        ControlGetText, _path,,  ahk_id %editId%
+    ; Change current path
+    ControlFocus,,            % "ahk_id " editId
+    ControlSetText,, % path,  % "ahk_id " editId
+    ControlGetText, _path,,   % "ahk_id " editId
 
-        if (_path = path) {
-            ; Successfully changed
-            if !sendEnter
-                return true
-
-            ControlSend,, {Enter}, ahk_id %editId%
-
-            ; Restore filename
-            ControlFocus,, ahk_id %editId%
-            ControlSetText,, % _fileName, ahk_id %editId%
+    if (_path = path) {
+        ; Successfully changed
+        if !_sendEnter
             return true
-        }
+        
+        ControlSend,, % "{Enter}", % "ahk_id " editId
+        Sleep 50
+        
+        ; Restore filename
+        ControlFocus,, % "ahk_id " editId
+        ControlSetText,, % _fileName, % "ahk_id " editId
+        return true
     }
     return false
 }
 
-;─────────────────────────────────────────────────────────────────────────────
-;
-FeedDialogSYSLISTVIEW(ByRef sendEnter, ByRef editId, ByRef path, ByRef attempts := 3) {
-;─────────────────────────────────────────────────────────────────────────────
-    global DialogId
-
-    ; Make sure no element is preselected in listview,
-    ; it would always be used later on if you continue with {Enter}!
-    Loop, % attempts {
-        Sleep, 15
-        ControlFocus     SysListView321, ahk_id %DialogId%
-        ControlGetFocus, _focus,         ahk_id %DialogId%
-
-    } Until (_focus = "SysListView321")
-
-    ControlSend SysListView321, {Home},  ahk_id %DialogId%
-
-    Loop, % attempts {
-        Sleep, 15
-        ControlSend SysListView321, ^{Space}, ahk_id %DialogId%
-        ControlGet, _focus, List, Selected, SysListView321, ahk_id %DialogId%
-
-    } Until !_focus
-
-    return FeedDialogSYSTREEVIEW(sendEnter, editId, path, attempts)
-}
-
-;─────────────────────────────────────────────────────────────────────────────
-;
-GetFileDialog(ByRef dialogId, ByRef editId := 0, ByRef buttonId := 0) {
-;─────────────────────────────────────────────────────────────────────────────
-    ; Gets all dialog controls and returns FuncObj for this dialog
+IsFileDialog(ByRef dialogId, ByRef editId := 0, ByRef sendEnter := false) {
+    ; Checks all dialog controls and returns "true"
     ; if required controls found, otherwise returns "false"
 
     try {
-        ControlGet, buttonId, hwnd,, Button1, ahk_id %dialogId%
-        ControlGet, editId,   hwnd,, Edit1,   ahk_id %dialogId%
+        ControlGet, _buttonId, % "hwnd",, % "Button1", % "ahk_id " dialogId
+        ControlGet, _editId,   % "hwnd",, % "Edit1",   % "ahk_id " dialogId
+    } catch {
+        return false
     }
-
-    if !(buttonId || editId)
+    
+    if !_editId
         return false
 
-    ; Dialog with buttons
+    editId := _editId
+    
+    ; It's a dialog
     ; Get specific controls
-    WinGet, _controlList, ControlList, ahk_id %dialogId%
+    WinGet, _controlList, % "ControlList", % "ahk_id " dialogId
 
     ; Search for...
     static classes := {SysListView321: 1, SysTreeView321: 2, SysHeader321: 4, ToolbarWindow321: 8, DirectUIHWND1: 16}
-
+    
     ; Find controls and set bitwise flag
     _f := 0
     Loop, Parse, _controlList, `n
@@ -98,27 +54,40 @@ GetFileDialog(ByRef dialogId, ByRef editId := 0, ByRef buttonId := 0) {
         if (_class := classes[A_LoopField])
             _f |= _class
     }
+    
+    ; Always send `Enter` key in General dialog
+    if (_f & 8 && _f & 16)  
+        sendEnter := true
+    
+    ; Check if enough controls found
+    return (_f & 8 && _f & 16)
+        || (_f & 1 && _f & 4 && _f & 8)
+        || (_f = 2)
+}
 
-    ; Check specific controls
-    if (_f & 8 && _f & 16) {
-        return Func("FeedDialogGENERAL")
+FileDialogs := {}
+
+ReadDialogs() {
+    global INI, FileDialogs
+    
+    IniRead, _dialogs, % INI, % "Dialogs"
+    if (_dialogs = "" || _dialogs = "ERROR")
+        return
+    
+    Loop, Parse, _dialogs, `n
+    {
+        _parts  := StrSplit(A_LoopField, "=")
+        FileDialogs[_parts[1]] := _parts[2]
     }
+}
 
-    if (_f & 1) {
-        if (_f & 4) {
-            if (_f & 8) {
-                return Func("FeedDialogSYSTREEVIEW")
-            }
-            return Func("FeedDialogSYSLISTVIEW")
-        }
-        if (_f & 8) {
-            return Func("FeedDialogSYSLISTVIEW")
-        }
+WriteDialogs() {
+    global INI, FileDialogs
+    
+    _str := ""
+    for _dialog, _action in FileDialogs {
+        _str .= _dialog "=" _action "`n"
     }
-
-    if (_f & 2) {
-        return Func("FeedDialogSYSTREEVIEW")
-    }
-
-    return false
+    
+    try IniWrite, % Trim(_str), % INI, % "Dialogs"
 }
