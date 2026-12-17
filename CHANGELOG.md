@@ -2,6 +2,7 @@
 
 ## 1.9.23 Improved — 2026-12-17 (beta)
 
+- Verified an in-place upgrade from 1.9.19 with existing settings and favorites. On Windows 10, the floating panel attached to a real Open dialog and followed its movement without new logged errors.
 - Merged [upstream 1.9.23](https://github.com/JoyHak/QuickSwitch/tree/1b421a4c1e729a5b2722e7951329175089531aa2), including the new path and string helpers, Total Commander fixes, settings and theme changes, and upstream tests.
 - Restored upstream Explorer cleanup and virtual-folder handling while isolating disconnected Explorer entries.
 - For standalone Explorer navigation, match the active tab through IShellBrowser when several entries share one window. Skip ambiguous navigation if the tab cannot be identified. Windows 11 multi-tab behavior still needs live verification.
