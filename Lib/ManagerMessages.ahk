@@ -7,7 +7,7 @@ SendMessage(ByRef winId, _message := 74, ByRef wParam := 0, ByRef lParam := 0) {
         return ErrorLevel
     } catch _ex {
         throw Exception("Unable to send message"
-                      , GetWinProcess(winId) " message"
+                      , GetProcessName(winId) " message"
                       , Format("`nHWND: {:d} Message: {} wParam: {} lParam: {}`nDetails: {}"
                       , winId, _message, wParam, lParam, _ex.what " " _ex.message " " _ex.extra))
     }
@@ -17,18 +17,45 @@ SendMessageW(_winId, _message := 74, _wParam := 0, _lParam := 0) {
     return DllCall("SendMessageW", "Ptr", _winId, "Uint", _message, "Ptr", _wParam, "Ptr", _lParam)
 }
 
-SendExplorerPath(ByRef winId, ByRef path) {
+SendExplorerPath(ByRef winId, _path) {
     try {
         _shellApp := 0
         _shellApp := ComObjCreate("Shell.Application")
         
+        ; Multiple tabs share the top-level Explorer HWND.
+        _activeTab := 0
+        try ControlGet, _activeTab, Hwnd,, ShellTabWindowClass1, % "ahk_id " winId
+        _matches := []
         for _win in _shellApp.windows {
-            if (winId = _win.hwnd) {
-                _win.Navigate(Trim(path, " ""\/"))
-                break
-            }
+            try _hwnd := _win.hwnd
+            catch _ex
+                continue
+            if (winId = _hwnd)
+                _matches.Push(_win)
         }
+        _win := SelectExplorerTab(_matches, _activeTab)
+        if !IsObject(_win)
+            return false
+        ; Remove the added quotes
+        if IsStr(_path, Chr(34), 1)
+            _path := SubStr(_path, 2)
+        if IsStr(_path, Chr(34), StrLen(_path))
+            _path := SubStr(_path, 1, StrLen(_path) - 1)
+        ; Preserve UNC prefixes
+        _path := StrReplace(_path, "/", "\")
+        if IsStr(_path, "\\", 1)
+            _path := RTrim(_path, "\")
+        else
+            _path := Trim(_path, "\")
+        
+        _win.Navigate(_path)
+        return true
     } catch _ex {
+        if InStr(_ex.Message, "0x800704C7") {
+            ; Canceled by user
+            return
+        }
+        
         LogException(_ex)
     } finally {
         if _shellApp
@@ -87,5 +114,39 @@ SendConsoleCommand(ByRef winId, _command) {
                       , "console"
                       , Format("`nCommand: [{}]  HWND: {:d}`nDetails: {}`n"
                       , _command, winId, _ex.what " " _ex.message " " _ex.extra))
+    }
+}
+
+; Refuse ambiguous navigation if the active tab cannot be identified.
+SelectExplorerTab(_matches, _activeTab, _getTab := "") {
+    if (!_activeTab && _matches.Length() = 1)
+        return _matches[1]
+    if !_activeTab
+        return false
+    if !IsObject(_getTab)
+        _getTab := Func("ExplorerTabHandle")
+    for _, _candidate in _matches {
+        try {
+            if (_getTab.Call(_candidate) = _activeTab)
+                return _candidate
+        }
+    }
+    return false
+}
+
+ExplorerTabHandle(_win) {
+    static _iid := "{000214E2-0000-0000-C000-000000000046}"
+    _browser := ComObjQuery(_win, _iid, _iid)
+    if !_browser
+        return 0
+    try {
+        ; IShellBrowser inherits IOleWindow::GetWindow (vtable slot 3).
+        _tab := 0
+        _method := NumGet(NumGet(_browser + 0, "Ptr"), 3 * A_PtrSize, "Ptr")
+        if !DllCall(_method, "Ptr", _browser, "Ptr*", _tab, "Int")
+            return _tab
+        return 0
+    } finally {
+        ObjRelease(_browser)
     }
 }

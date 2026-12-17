@@ -1,8 +1,8 @@
-# QuickSwitch Improved — 1.9.22 beta
+# QuickSwitch Improved — 1.9.23 beta
 
 A fork of [JoyHak/QuickSwitch](https://github.com/JoyHak/QuickSwitch) with cached recent folders and an optional floating folder panel that follows Open/Save dialogs.
 
-**This is a beta based on upstream 1.9.22**, with additional fixes for closed dialog owners and disconnected Explorer entries. See [CHANGELOG.md](CHANGELOG.md) for the complete fork changes, upstream update notes, validation, and limitations.
+**This is a beta based on upstream 1.9.23**, with additional fixes for closed dialog owners and disconnected Explorer entries. See [CHANGELOG.md](CHANGELOG.md) for the complete fork changes, upstream update notes, validation, and limitations.
 
 ## Install
 

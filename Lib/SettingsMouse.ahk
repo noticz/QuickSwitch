@@ -24,7 +24,7 @@ InitKeybdMode(_type := "Main", _toggle := true) {
 
     if _toggle {
         GuiControl,, % _type "MousePlaceholder", % ""   ; Reset global mouse
-        GuiControl, % "Focus", % _type "Key"            ; Focus hotkey control
+        try GuiControl, % "Focus", % _type "Key"            ; Focus hotkey control
     }
 }
 
@@ -33,7 +33,7 @@ InitMouseMode(_type := "Main", _toggle := false) {
 
     if _toggle {
         ; Pre-select key in the ListBox
-        GuiControl, % "ChooseString", % _type "MouseListBox", % %_type%MousePlaceholder
+        try GuiControl, % "ChooseString", % _type "MouseListBox", % %_type%MousePlaceholder
     }
 
     GuiControl, % "Show" _toggle, % _type "MousePlaceholder"

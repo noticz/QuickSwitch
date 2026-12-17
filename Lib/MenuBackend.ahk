@@ -51,10 +51,16 @@ SelectPath(ByRef paths, _offset := 0, _fromMenu := "", _pos := 1) {
     
     if (ShowPinned && (GetKeyState(PinKey) || MenuPanelPin)) {
         MenuPanelPin := false
-        if (_pos > PinnedPaths.Length())
+        local _key := RecentFolderKey(paths[_pos][1]), _pinIndex, _entry, _found := false
+        for _pinIndex, _entry in PinnedPaths {
+            if (RecentFolderKey(_entry[1]) = _key) {
+                PinnedPaths.RemoveAt(_pinIndex)
+                _found := true
+                break
+            }
+        }
+        if !_found
             PinnedPaths.InsertAt(1, [paths[_pos][1], "Pin"])
-        else
-            PinnedPaths.RemoveAt(_pos)
 
         CreateMenu()
         return ShowMenu()
@@ -77,21 +83,23 @@ SendPath(_path) {
     
     WinGet, _exe, % "ProcessPath", % "ahk_id " DialogId
     WinGetClass, _class, % "ahk_id " DialogId
+    SplitPath, _exe,, _dir
     
     _path := """" _path """"
     _exe  := """" _exe """"
 
     switch (_class) {
         case "CabinetWClass":
+            ; Active Explorer window
             SendExplorerPath(DialogId, _path)
         case "ThunderRT6FormDC":
             Run, % _exe " /feed=|::goto " _path ";|"
         case "dopus.lister":
-            SplitPath, _exe,, _dir
-            Run, %  """" _exeDir "\..\dopusrt.exe"" /acmd go " _path
+            Run, %  """" _dir "\dopusrt.exe"" /acmd go " _path
         case "TTOTAL_CMD":
             Run, % _exe " /O /S /L=" _path
         case "Progman", "Shell_TrayWnd", "":
+            ; Taskbar, tray, desktop, etc.
             ; Run in default file manager
             Run, % _path
         default:

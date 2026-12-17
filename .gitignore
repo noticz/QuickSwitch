@@ -15,3 +15,9 @@ Validate.ahk
 *Check.ahk
 *-result.txt
 *-notes.txt
+
+*.bak
+/Favorites/
+/Utilities/Contributors.ps1
+/Utilities/Share.ps1
+/Tests/Temp

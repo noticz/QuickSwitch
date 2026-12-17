@@ -24,6 +24,9 @@ LoadIcon(_icon, _iconNumber := 1, _options := "") {
         _options := "w" IconsSize * 2 " h" IconsSize * 2 " Icon" _iconNumber
 
     _id := LoadPicture(_file, _options, _type)
+    if !_id
+        throw Exception("Icon not found", "LoadPicture", _icon)
+        
     _type := (_type = 1) ? "HICON" : "HBITMAP"
 
     return _type ":*" _id
@@ -81,13 +84,13 @@ AddMenuIcon(_title, _icon, _iconNumber := 1, _isToggle := false) {
         ShowIcons := false
 
         _what  := "icon"
-        _extra := "`n" _ex.Message " (" _icon ") [" _title "]"
+        _extra := "`n" _ex.Message " [" _title "]"
 
-        _msg := "Wrong icon path: '" _ex.Extra "'. "
+        _msg := "Icon not found: '" _ex.Extra "'. "
         if !FileExist(IconsDir)
-            _msg .= "Make sure the icon directory exists."
+            _msg .= "Make sure the specified icon location exists."
         else if !FileExist(_icon)
-            _msg .= "Make sure the icon file exists."
+            _msg .= "Make sure the icon exists."
 
         return LogError(_msg, _what, _extra)
     }
@@ -123,11 +126,13 @@ AddMenuHelpers() {
 
 ;─────────────────────────────────────────────────────────────────────────────
 ;
-AddMenuPaths(ByRef paths, _function) {
+AddMenuPaths(ByRef paths, _offset := 0) {
 ;─────────────────────────────────────────────────────────────────────────────
     ; Array must be array of arrays: [path, icon, iconNumber?, title?]
     ; If the "title" of menu item is specified, it will be used instead of short path.
     global ShortPath, PathNumbers
+    
+    _callback := Func("SelectPath").Bind(paths, _offset)
 
     for _index, _options in paths {
         _title := "&"
@@ -142,13 +147,18 @@ AddMenuPaths(ByRef paths, _function) {
             _title .= _options[1]
 
         _title := UniqueMenuPathLabel(_title, _options[1])
-        Menu, % "ContextMenu", % "Insert",, % _title, % _function
-        _iconItem := DllCall("GetMenuItemCount", "Ptr", MenuGetHandle("ContextMenu")) . "&"
+        Menu, % "ContextMenu", % "Insert",, % _title, % _callback
+        
+        _pos := (_index + _offset) . "&"
         if _options.hasKey(3)
-            AddMenuIcon(_iconItem, _options[2], _options[3] + 0)
+            AddMenuIcon(_pos, _options[2], _options[3] + 0)
         else
-            AddMenuIcon(_iconItem, _options[2])
+            AddMenuIcon(_pos, _options[2])
     }
+}
+
+DeleteMenu() {
+    try Menu, % "ContextMenu", % "Delete"
 }
 
 ;─────────────────────────────────────────────────────────────────────────────
@@ -156,20 +166,10 @@ AddMenuPaths(ByRef paths, _function) {
 CreateMenu() {
 ;─────────────────────────────────────────────────────────────────────────────
     global
-    try Menu, % "ContextMenu", % "Delete"  ; Delete previous menu
+    DeleteMenu()
 
-    if (ShowFavorites || ShowRecents)
-        GetFavoritePaths(FavoritePaths, FavoritesDir)
-    if (ShowManagers || ShowRecents) {
-        OnClipboardChange("GetClipboardPaths", false)
-        try {
-            GetPaths(ManagersPaths := [], ListerIndex, ShowAllDesktops, ActivePaneOnly, ActiveTabOnly, ShowLockedTabs)
-        } finally {
-            OnClipboardChange("GetClipboardPaths", ShowClipboard)
-        }
-    }
-    MenuStack := []
     MenuPathLabels := {}
+    MenuStack := []
 
     if ShowPinned
         MenuStack.Push(PinnedPaths*)
@@ -197,7 +197,7 @@ CreateMenu() {
         local _hiddenCount := Max(0, MenuStack.Length() - PathLimit)
         if _hiddenCount
             MenuStack.RemoveAt(PathLimit + 1, _hiddenCount)
-        AddMenuPaths(MenuStack, Func("SelectPath").Bind(MenuStack, _offset))
+        AddMenuPaths(MenuStack, _offset)
         if _hiddenCount
             AddMenuTitle(_hiddenCount " more paths hidden by limit (" PathLimit ")")
         AddMenuRecentFolders()
@@ -207,21 +207,24 @@ CreateMenu() {
 
         AddMenuHelpers()
     } else {
-        AddMenuTitle("No available paths")
-
-        if LogElevatedNames() {
-            AddMenuTitle("Restart as admin")
-        } else if ShowManagers {
-            local _winIdList := ""
-            WinGet, _winIdList, % "list", % "ahk_group ManagerClasses"
-            if _winIdList {
-                AddMenuTitle("Close locked tabs")
-                AddMenuTitle("Close special tabs like 'This PC'")
-            } else {
-                AddMenuTitle("Open any file manager first")
+        if AddMenuRecentFolders() {
+            if !IsDialogClosed
+                AddMenuOptions()
+        } else {
+            AddMenuTitle("No available paths")
+            if LogElevatedNames() {
+                AddMenuTitle("Restart as admin")
+            } else if ShowManagers {
+                local _winIdList := ""
+                WinGet, _winIdList, % "list", % "ahk_group ManagerClasses"
+                if _winIdList {
+                    AddMenuTitle("Close locked tabs")
+                    AddMenuTitle("Close special tabs like 'This PC'")
+                } else {
+                    AddMenuTitle("Open any file manager first")
+                }
             }
         }
-        AddMenuRecentFolders()
         AddMenuHelpers()
     }
 
@@ -252,6 +255,7 @@ ShowMenu(_posX := "", _posY := "") {
     }
     ArmPopupFollow()
 
+
     if (_posX = "" || _posY = "") {
         if IsDialogClosed {
             ; Use last position to avoid Menu "jumping" after each click
@@ -274,7 +278,6 @@ ShowMenu(_posX := "", _posY := "") {
 
     SetForegroundWindow(A_ScriptHwnd)  ; file dialog is not active anymore!
 
-    CreateMenu()
     _menuId := MenuGetHandle("ContextMenu")
     if (!_menuId) {
         ; The Menu doesn't exist yet
@@ -307,8 +310,8 @@ ShowMenu(_posX := "", _posY := "") {
         , "Ptr", A_ScriptHwnd  ; handle to the activated script window that will own the Menu
         , "Ptr", 0)
 
-    DllCall("KillTimer", "Ptr", A_ScriptHwnd, "Ptr", 2)
     DllCall("KillTimer",  "Ptr", A_ScriptHwnd, "Ptr", _timerId)
+    DllCall("KillTimer", "Ptr", A_ScriptHwnd, "Ptr", 2)
     DllCall("GlobalFree", "Ptr", _HideMenu, "Ptr")
 
     if (_cmd) {
@@ -339,6 +342,16 @@ EnforceShowMenu() {
         IsDialogClosed := true
     }
 
+    global ShowRecents, ShowManagers, ShowFavorites, FavoritePaths, FavoritesDir, ManagersPaths
+    global ListerIndex, ShowAllDesktops, ActivePaneOnly, ActiveTabOnly, ShowLockedTabs, ShowClipboard
+    RefreshRecentFolderCache()
+    if (ShowFavorites || ShowRecents)
+        GetFavoritePaths(FavoritePaths, FavoritesDir)
+    if (ShowManagers || ShowRecents) {
+        OnClipboardChange("GetClipboardPaths", false)
+        try GetPaths(ManagersPaths := [], ListerIndex, ShowAllDesktops, ActivePaneOnly, ActiveTabOnly, ShowLockedTabs)
+        finally OnClipboardChange("GetClipboardPaths", ShowClipboard)
+    }
     CreateMenu()
     ShowMenu(_mouseX, _mouseY)
 }
@@ -355,52 +368,26 @@ HideMenu(_winId, _wmTimer, _timerId, _tickCount) {
     return _newId
 }
 
-; Recent entries carry their actual path, independently of menu positions.
 AddMenuRecentFolders() {
     global MenuStack, NumberOfRecents, ShortPath, ShowRecents, PathLimit
-    if !ShowRecents
-        return
-    ; Favorites/Explorer consume MenuStack slots first. Trim before insertion,
-    ; using the same RemoveAt pattern as CreateMenu's normal path list.
-    available := Max(0, Min(NumberOfRecents, PathLimit - MenuStack.Length()))
-    if !available
-        return
-    paths := GetRecentFilePaths(MenuStack)
-    if (paths.Length() > available)
-        paths.RemoveAt(available + 1, paths.Length() - available)
-    if !paths.Length()
-        return
+    _limit := Min(NumberOfRecents, PathLimit - MenuStack.Length())
+    if (!ShowRecents || _limit <= 0)
+        return false
+    _folders := GetRecentFilePaths(MenuStack, _limit)
+    if !_folders.Length()
+        return false
     Menu, ContextMenu, Add
     AddMenuTitle("Recent folders")
-    for index, path in paths {
-        title := StrReplace(ShortPath ? GetShortPath(path) : path, "&", "&&")
-        title := UniqueMenuPathLabel(title, path)
-        callback := Func("SelectRecentFolder").Bind(path)
-        Menu, ContextMenu, Insert,, % title, % callback
-        iconItem := DllCall("GetMenuItemCount", "Ptr", MenuGetHandle("ContextMenu")) . "&"
-        AddMenuIcon(iconItem, "Explorer")
+    _offset := DllCall("GetMenuItemCount", "Ptr", MenuGetHandle("ContextMenu"))
+    _rows := []
+    _callback := Func("SelectPath").Bind(_rows, _offset)
+    for _index, _path in _folders {
+        _rows.Push([_path, "Explorer"])
+        _title := UniqueMenuPathLabel(StrReplace(ShortPath ? GetShortPath(_path) : _path, "&", "&&"), _path)
+        Menu, ContextMenu, Insert,, % _title, % _callback
+        AddMenuIcon((_offset + _index) . "&", "Explorer")
     }
-}
-SelectRecentFolder(path, item := "", position := 0, menu := "") {
-    global ShowPinned, PinKey, PinnedPaths, IsDialogClosed, ShowAlways, ShowAfterSelect, MenuPanelPin
-    if (ShowPinned && (GetKeyState(PinKey) || MenuPanelPin)) {
-        MenuPanelPin := false
-        for index, entry in PinnedPaths {
-            if (entry[1] = path) {
-                PinnedPaths.RemoveAt(index)
-                CreateMenu()
-                return ShowMenu()
-            }
-        }
-        PinnedPaths.InsertAt(1, [path, "Pin"])
-        CreateMenu()
-        return ShowMenu()
-    }
-    if IsDialogClosed
-        return SendPath(path)
-    SwitchPath(path, item)
-    if (ShowAlways || ShowAfterSelect)
-        return ShowMenu()
+    return true
 }
 
 ; Distinct folders can share a shortened label. Preserve a visible distinction.

@@ -65,7 +65,7 @@ ShowSettings() {
     Gui, Add, UpDown,       Range1-99                       vAutoSwitchIndex      Section,                          %AutoSwitchIndex%
     Gui, Add, Text,         ys+4                            vCenteredText         Section,                          path from
     Gui, Add, DropDownList, ys-3  w%MarginW%                vAutoSwitchTarget,                                      PinnedPaths|FavoritePaths|ManagersPaths|ClipboardPaths|MenuStack
-    GuiControl, % "ChooseString", % "AutoSwitchTarget",   % AutoSwitchTarget
+    try GuiControl, % "ChooseString", % "AutoSwitchTarget", % AutoSwitchTarget
 
     GuiControlGet, Center, pos, CenteredText
     Gui, Add, CheckBox,     y+%MarginH% x%MarginX%          vAutoSwitch           checked%AutoSwitch%,              &Always Auto Switch
@@ -121,9 +121,8 @@ ShowSettings() {
     Gui, Add, Edit,     x+m yp    %updown%
     Gui, Add, UpDown,       Range0-99                       vMainFontSize,                                          %MainFontSize%
     
-    ; An empty menu font means system default, not a list entry to select.
-    GuiControl, % "Text", % "MainFont", % MainFont
-    GuiControl, % "Text", % "MenuFont", % MenuFont
+    try GuiControl, % "ChooseString", % "MainFont", % MainFont
+    try GuiControl, % "ChooseString", % "MenuFont", % MenuFont
     
     Gui, Add, Edit,      xs y+4   %short%                   vIconsDir             Section,                          %IconsDir%
     Gui, Add, Edit,         ys    %updown%                  vIconsSizePlaceholder
@@ -219,6 +218,7 @@ ShowSettings() {
     Gui, Add, CheckBox,y+%MarginH%                          vShowOpenDialog       checked%ShowOpenDialog%,          Open "Op&en" dialog before Menu
     Gui, Add, CheckBox,                                     vShowSaveAsDialog     checked%ShowSaveAsDialog%,        Open "&Save As" dialog before Menu
 ;@Ahk2Exe-IgnoreEnd
+    Gui, Add, CheckBox,                                     vKeepLargeErrorsLog   checked%KeepLargeErrorsLog%,      Keep errors log even if it is large
 
     Gui, Tab, 5 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -263,14 +263,15 @@ ShowSettings() {
 
     GuiControlGet, Bottom, % "pos", % "ResetButton"
     local _pos := CalculateGuiPosition(CenterX, BottomY)
-
+    local _title := "Settings v" ScriptVersion
+    
 ;@Ahk2Exe-IgnoreBegin
-    InitMouseMode("Restart", RestartMousePlaceholder != "")
-
     ; This option should override any enforced coordinates
     if SaveUiPosition && UiPosX && UiPosY
         _pos := "x" UiPosX " y" UiPosY
+    
+    InitMouseMode("Restart", RestartMousePlaceholder != "")
 ;@Ahk2Exe-IgnoreEnd
     
-    Gui, Show, % "AutoSize " _pos, Settings    
+    Gui, Show, % "AutoSize " _pos, % _title
 }

@@ -1,19 +1,9 @@
-﻿GetRecentFilePaths(existingPaths) {
-    global NumberOfRecents, FavoritePaths, ManagersPaths, PinnedPaths
+﻿RefreshRecentFolderCache() {
+    global ShowRecents, NumberOfRecents, RecentCandidates
     static linkCache := {}
-    result := [], seen := {}, entries := "", currentLinks := {}
-    if (NumberOfRecents <= 0)
-        return result
-    for index, entry in existingPaths
-        seen[RecentFolderKey(entry[1])] := true
-    ; Check full source lists, not just the menu trimmed to PathLimit.
-    ; Skipped matches do not consume the recent-folder count.
-    for index, entry in PinnedPaths
-        seen[RecentFolderKey(entry[1])] := true
-    for index, entry in FavoritePaths
-        seen[RecentFolderKey(entry[1])] := true
-    for index, entry in ManagersPaths
-        seen[RecentFolderKey(entry[1])] := true
+    if (!ShowRecents || NumberOfRecents <= 0)
+        return
+    entries := "", currentLinks := {}, result := []
     Loop, Files, %A_AppData%\Microsoft\Windows\Recent\*.lnk, F
     {
         currentLinks[A_LoopFileFullPath] := A_LoopFileTimeModified . ":" . A_LoopFileSize
@@ -31,50 +21,39 @@
         if (linkCache.HasKey(link) && linkCache[link].stamp = stamp)
             folder := linkCache[link].folder
         else
-            folder := ReadRecentShortcutFolder(link)
+            try folder := ReadRecentShortcutFolder(link)
+            catch _ex
+                continue
         nextCache[link] := {stamp: stamp, folder: folder}
         if (folder = "")
             continue
+        result.Push(folder)
+    }
+    linkCache := nextCache
+    RecentCandidates := result
+}
+
+GetRecentFilePaths(existingPaths, limit) {
+    global FavoritePaths, ManagersPaths, PinnedPaths, RecentCandidates
+    seen := {}, result := []
+    for _, source in [existingPaths, PinnedPaths, FavoritePaths, ManagersPaths]
+        for _, entry in source
+            seen[RecentFolderKey(entry[1])] := true
+    for _, folder in RecentCandidates {
         key := RecentFolderKey(folder)
         if seen.HasKey(key)
             continue
         seen[key] := true
         result.Push(folder)
     }
-    linkCache := nextCache
-    ; Validate only folders that could actually be displayed, not every target.
-    return ValidSpecificRecentFolders(result, NumberOfRecents)
+    return ValidSpecificRecentFolders(result, limit)
 }
+
 RecentFolderKey(path) {
     path := RTrim(StrReplace(path, "/", "\"), "\")
-    StringLower, path, path
     return path
 }
 
-
-; Remove ancestors before applying the count, preserving newest-first order.
-MostSpecificRecentFolders(candidates, limit) {
-    ancestors := {}, filtered := []
-    for index, folder in candidates {
-        parent := RecentFolderKey(folder)
-        while (separator := InStr(parent, "\", false, 0)) {
-            parent := SubStr(parent, 1, separator - 1)
-            if (parent = "")
-                break
-            ancestors[parent] := true
-        }
-    }
-    if (limit <= 0)
-        return filtered
-    for index, folder in candidates {
-        if ancestors.HasKey(RecentFolderKey(folder))
-            continue
-        filtered.Push(folder)
-        if (filtered.Length() >= limit)
-            break
-    }
-    return filtered
-}
 
 ReadRecentShortcutFolder(link) {
     target := ""
@@ -137,21 +116,3 @@ ValidSpecificRecentFolders(candidates, limit) {
     return output
 }
 
-; Prime shortcut metadata before the dialog loop and refresh it every 2 seconds.
-; Exclusions are still applied against current pinned/favorite/manager lists.
-InitRecentFolderCache() {
-    RefreshRecentFolderCache()
-    SetTimer, RefreshRecentFolderCache, 2000
-}
-RefreshRecentFolderCache() {
-    global ShowRecents, NumberOfRecents
-    static busy := false
-    if (busy || !ShowRecents || NumberOfRecents <= 0)
-        return
-    busy := true
-    try {
-        GetRecentFilePaths([])
-    } finally {
-        busy := false
-    }
-}

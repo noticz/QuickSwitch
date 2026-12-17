@@ -50,6 +50,7 @@ SetDefaultValues() {
     MenuDockSide := 1
     ShowRecents := true
     NumberOfRecents := 5
+    RecentCandidates := []
     PanelPaintFont := 0
     PanelHwnd := 0, PanelImages := 0, FollowDialog := 0, MenuPanelPin := false
     ShowManagers        :=  true
@@ -133,12 +134,15 @@ SetDefaultValues() {
     MainKey       := "^sc10"  ; Ctrl+Q
     EnforceKey    := EnforceMousePlaceholder
     IconsDir      := "Icons"
-    Last.IconsDir := IconsDir
     FavoritesDir  := "Favorites"
     
     MainIcon     := IconsDir "\QuickSwitch.ico"
     if !IsFile(MainIcon)
         MainIcon := ""
+    if !IsPath(IconsDir)
+        IconsDir := ""
+    
+    Last.IconsDir := IconsDir
 }
 
 ;─────────────────────────────────────────────────────────────────────────────
@@ -153,7 +157,8 @@ WriteValues() {
     */
     global
     
-    NormalizeRecentSettings()
+    ValidateMenuFollow()
+    ValidateNumberOfRecents()
     local _values := "
     (LTrim
     MenuFollowMode=" MenuFollowMode "
@@ -231,32 +236,31 @@ WriteValues() {
     . (SaveLastTab ? ("LastTabSettings=" LastTabSettings "`n") : "")
 ;@Ahk2Exe-IgnoreEnd
 
+    try WriteValue("KeepLargeErrorsLog", KeepLargeErrorsLog, "App")
 
     try {
         IniWrite, % _values, % INI, % "Global"
     } catch {
         LogError("Please create INI with UTF-16 LE BOM encoding manually: '" INI "'"
                , "config"
-               , ValidateFile(INI))
+               , GetFileError(INI, A_LastError, true))
     }
 }
 
 WriteValue(_paramName, _value, _section) {
     global INI
     
-    try {
-        if (_section = "")
-            throw Exception("Section cannot be empty")    
-        if (_section = "Global")
-            throw Exception("The value will be overwritten in WriteValues()")
-            
+    if (_section = "")
+        throw Exception("Section cannot be empty")    
+    if (_section = "Global")
+        throw Exception("The value will be overwritten in WriteValues()")
+    
+    try {            
         IniWrite, % _value, % INI, % _section, % _paramName
-    } catch _ex {
-        _ex.what  .= " " _paramName
-        _ex.extra .= " " ValidateFile(INI)
-        _ex.message := "Unable to write """ _paramName """ to [" _section "]. " . _ex.message
-        
-        throw _ex    
+    } catch {        
+        throw Exception("Unable to write """ _paramName """ to [" _section "]"
+                      , "write " _paramName
+                      , GetFileError(INI, A_LastError, true))    
     }
 }
 
@@ -278,7 +282,8 @@ ReadValues() {
         %_variable% := _value
     }
     
-    NormalizeRecentSettings()
+    ValidateMenuFollow()
+    ValidateNumberOfRecents()
     Last.SendEnter := SendEnter
 }
 
@@ -289,146 +294,10 @@ ReadValue(_paramName, _section := "Global", _default := "") {
     if (_value = "ERROR") {
         throw Exception("Parameter """ _paramName """ not found in [" _section "]"
                       , _paramName " read"
-                      , ValidateFile(INI))
+                      , GetFileError(INI, A_LastError))
     }
     
     return _value
-}
-
-IsFile(_path) {
-    ; https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-pathfileexistsw
-    static shlwapi := DllCall("GetModuleHandle", "str", "Shlwapi", "ptr")
-    static IsFile  := DllCall("GetProcAddress", "ptr", shlwapi, "astr", "PathFileExistsW", "ptr")
-
-    return DllCall(IsFile, "str", _path)
-}
-
-ExpandVariables(_path) {
-    ; Performs a dereference of all built-in, declared and env. variables
-    ; Returns the number of expanded variables.
-    _pos := 0
-    while (_pos := RegExMatch(_path, "%(\w+)%", _var, ++_pos)) {
-        if IsSet(%_var1%) {
-            _path := StrReplace(_path, "%" _var1 "%", %_var1%)
-        } else {
-            EnvGet, _env, % _var1
-            _path := StrReplace(_path, "%" _var1 "%", _env)
-        }
-    }
-    return _path
-}
-
-;─────────────────────────────────────────────────────────────────────────────
-;
-ValidateDirectory(_paramName, ByRef path, _associatedParamName := "", ByRef associatedParam := false) {
-;─────────────────────────────────────────────────────────────────────────────
-    /*
-    Resolves variables in path, filters it, checks if its exists.
-    If not, sets `associatedParam` value to 0.
-    Returns 2-line string which depends on path existence:
-   "paramName=path or config value
-    associatedParamName=it's value"
-
-    Returns an empty string if `paramName` is empty and path doesn't exist.
-    */
-
-    ; https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-pathisdirectoryw
-    static shlwapi := DllCall("GetModuleHandle", "str", "Shlwapi", "ptr")
-    static IsPath  := DllCall("GetProcAddress", "Ptr", shlwapi, "astr", "PathIsDirectoryW", "ptr")
-
-    ; Filter the path
-    path := Trim(path, " `t'""")
-    path := RTrim(path, "\/.")
-    path := StrReplace(path, "/" , "\")
-    path := ExpandVariables(path)
-    _path := path
-
-    loop, 2 {
-        ; Сheck the existence
-        if DllCall(IsPath, "str", path) {
-            if _associatedParamName
-               _associatedParamName .= "=" associatedParam "`n"
-
-            return _paramName "=" path "`n" _associatedParamName
-        }
-
-        ; If this is a file or an incorrect directory, slice the path
-        if !(_len := InStr(path, "\",, -1))
-            break
-
-        path := SubStr(path, 1, _len - 1)
-    }
-
-    if !_paramName
-        return ""
-
-    ; If path is empty, assume it's intentional and skip this block
-    _default := ""
-    if (path) {
-        try {
-            _default := ReadValue(_paramName)
-            if (associatedParam) {
-                LogError("Directory not found: '" _path "'", _paramName, "Specify the full path to the directory")
-            }
-        }
-    }
-
-    if DllCall(IsPath, "str", _default)
-        path := _default
-    else
-        associatedParam := false
-
-    if _associatedParamName
-       _associatedParamName .= "=" associatedParam "`n"
-
-    return _paramName "=" path "`n" _associatedParamName
-}
-
-;─────────────────────────────────────────────────────────────────────────────
-;
-ValidateColor(_paramName, ByRef color) {
-;─────────────────────────────────────────────────────────────────────────────
-    /*
-    Searches for a HEX number in any form: 0x, #, h, ...
-
-    If found, returns "paramName=color".
-    If color is incorrect, reads it from INI
-    */
-
-    if (color != "") {
-        if (RegExMatch(color, "i)[a-f0-9]{6}$", _color))
-            return _paramName "=" _color "`n"
-
-        if !_paramName
-            return ""
-
-        LogError("Wrong color: '" color "'. Enter the HEX value", _paramName)
-        _default := ReadValue(_paramName, , A_Space)
-        color := _default
-        return _paramName "=" _default "`n"
-    }
-
-    return _paramName "=`n"
-}
-
-ValidateFont(_paramName, ByRef font) {
-    if (font != "") {
-        static list := "|" GetInstalledFonts() "|"
-        if InStr(list, "|" font "|") {
-            return _paramName "=" font "`n"
-        }
-        
-        if !_paramName
-            return ""
-
-        LogError("Font is not installed: '" font "'", _paramName)
-        
-        _default := ReadValue(_paramName, , A_Space)
-        font := _default
-        return _paramName "=" _default "`n"
-    }
-
-    return _paramName "=`n"
 }
 
 ;─────────────────────────────────────────────────────────────────────────────
@@ -516,54 +385,31 @@ ValidateKey(_paramName, _sequence, _prefix := "", _state := "On", _function := "
     }
 }
 
-;─────────────────────────────────────────────────────────────────────────────
-;
-ValidateFile(_filePath) {
-;─────────────────────────────────────────────────────────────────────────────
-    ; Collects debugging information about the file and attempts to read it.
-    _extra := "Cant write data to the file"
-
-    if !_filePath {
-        _extra := "File path is empty"
-    } else if !IsFile(_filePath) {
-        _extra := "Unable to create file"
-    } else {
-        _file := FileOpen(_filePath, "r")
-
-        if !IsObject(_file) {
-            FileGetAttrib, _attr, % _filePath
-            _extra := "Unable to get access to the file"
-        } else {
-            _extra     := "`nReading existing file`n"
-
-            _firstLine := RTrim(_file.readLine(), " `r`n")
-            _extra     .= Format("Encoding: {} First line: {}, Size in bytes: {} HWND: {}`n"
-                                 , _file.encoding, _firstLine, _file.length, _file.handle)
-        }
-        _file.Close()
-
-        try {
-            FileGetAttrib, _attr, % _filePath
-            _extra .= "File attributes: " _attr
-        }
-    }
-
-    return "'" _filePath "' - " _extra "`n"
-}
-
 OnExitCleanup() {
     global
-    
-    WritePinnedPaths(PinnedPaths)
-    WriteDialogs()
+    local _ex
+
+    try 
+        WritePinnedPaths(PinnedPaths)
+    catch _ex
+        LogException(_ex)
+        
+    try 
+        WriteDialogs()
+    catch _ex
+        LogException(_ex)    
 }
 
-NormalizeRecentSettings() {
-    global ShowRecents, NumberOfRecents, MenuDockSide, MenuFollowMode
+ValidateMenuFollow() {
+    global MenuDockSide, MenuFollowMode
     if (MenuFollowMode != 2 && MenuFollowMode != 3)
         MenuFollowMode := 1
     if (MenuDockSide != 2 && MenuDockSide != 3)
         MenuDockSide := 1
+}
+
+ValidateNumberOfRecents() {
+    global ShowRecents, NumberOfRecents
     ShowRecents := (ShowRecents = 1)
     if NumberOfRecents is not integer
         NumberOfRecents := 5

@@ -1,4 +1,6 @@
-﻿GetPaths(ByRef paths, _listerIndex := 0, _allDesktops := false, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
+﻿; Contains functions for getting different types of paths, including all possible paths from file managers.
+
+GetPaths(ByRef paths, _listerIndex := 0, _allDesktops := false, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
     ; Requests paths from all applications whose window class
     ; is recognized as a known file manager class (in Z-order).
 
@@ -65,88 +67,6 @@
         DetectHiddenWindows % _detectHiddenWindows
 }
 
-GetShortPath(ByRef path) {
-    /*
-    Full path is shortened according to user-specified global parameters
-    by shortening directory names to the specified length starting at the beginning
-    and separating them with the specified delimiter.
-    Additional options may change the final view.
-    */
-    global ShortenEnd, DirsCount, DirNameLength, ShowDriveLetter, PathSeparator, ShortNameIndicator, ShowFirstSeparator
-
-    try {
-        ; Return input path if it's really short
-        if (StrLen(path) < 4)
-            return path    ; Just drive and slash
-
-        _dirs := StrSplit(path, "\")
-        _size := _dirs.length()
-
-        if (_size = 1)
-            return path
-
-        ; Variable to return
-        _shortPath := ShowDriveLetter ? _dirs[1] : ""
-
-        ; Parse the _dirs array, omit drive letter
-        if ShortenEnd {
-            _index := 2
-            _stop  := Min(DirsCount + 1, _size)
-        } else {
-            _index := Max(2, _size - DirsCount + 1)
-            _stop  := _size
-
-            ; An indication that there are more paths after the drive letter
-            if ShowFirstSeparator
-                _shortPath .= ShortNameIndicator
-        }
-
-        ; Add first separator if needed
-        if (ShowFirstSeparator || ShowDriveLetter)
-            _shortPath .= PathSeparator
-
-        loop, % _size {
-            _dir := _dirs[_index]
-            _length  := StrLen(_dir)
-            _dirName := SubStr(_dir, 1, Min(_length, DirNameLength))
-
-            _shortPath .= _dirName
-            if (_length > DirNameLength)
-                _shortPath .= ShortNameIndicator
-
-            if (_index == _stop)
-                break
-
-            _shortPath .= PathSeparator
-            _index++
-        }
-
-        ; The shortened path fits into DirsCount
-        ; but there are still directories remaining
-        if ((_index != _size) && (_length <= DirNameLength))
-            _shortPath .= ShortNameIndicator
-
-        return _shortPath
-
-    } catch _ex {
-        LogException(_ex)
-    }
-    return path
-}
-
-GetUniqPaths(paths) {
-    _seen := {}
-    _paths := []
-    for _, _arr in paths {
-        _path := MenuFolderKey(_arr[1])
-        if !_seen.hasKey(_path) {
-            _paths.push(_arr)
-            _seen[_path] := true
-        }
-    }
-    return _paths
-}
-
 GetClipboardPaths(_dataType) {
     ; If the clipboard contents is text, cuts the path where the file is stored.
     ; If the path is valid, adds to the array and returns true
@@ -160,14 +80,32 @@ GetClipboardPaths(_dataType) {
     try {
         Loop, parse, _clip, `n
         {
-            if ((_path := A_LoopField)
-             && ValidateDirectory("", _path)) {
+            if !(_path := A_LoopField)
+                continue
+            
+            ; Resolve and normalize
+            if ValidateDirectory("", _path) {
                 ClipboardPaths.push([_path, "Clipboard"])
+                continue
             }
+
+            if !IsFile(_path)
+                continue
+            
+            ; Get location of the resolved file
+            if !(_len := InStr(_path, "\",, -1))
+                continue
+
+            _path := SubStr(_path, 1, _len - 1)
+            if ValidateDirectory("", _path)
+                ClipboardPaths.push([_path, "Clipboard"])
         }
     } catch _ex {
         LogException(_ex)
     }
+
+    ; Force menu update
+    DeleteMenu()
 }
 
 GetFavoritePaths(ByRef paths, ByRef favoritesDir) {
@@ -175,14 +113,15 @@ GetFavoritePaths(ByRef paths, ByRef favoritesDir) {
     ; Returns the number of added paths.
     _count := 0
 
-    static time := ""
+    static time := "", _cachedDir := ""
     _time := ""
     try {
         FileGetTime, _time, % favoritesDir, M
-        if (_time != "" && _time = time)
+        if (_time != "" && _time = time && _cachedDir = favoritesDir)
             return 0
     }
-    time  := _time
+    _cachedDir := favoritesDir
+    time := _time
     paths := []
 
     Loop, files, % favoritesDir "\*.lnk", R
@@ -190,10 +129,10 @@ GetFavoritePaths(ByRef paths, ByRef favoritesDir) {
         try {
             FileGetShortcut, % A_LoopFileFullPath, _path, _workingDir,, _title, _icon, _iconNumber
 
-            if !(_path && ValidateDirectory("", _path))
+            if (!_path || !ValidateDirectory("", _path))
                 _path := _workingDir
 
-            if !(_path && ValidateDirectory("", _path))
+            if (!_path || !ValidateDirectory("", _path))
                 continue
 
             if _icon
@@ -240,10 +179,4 @@ WritePinnedPaths(ByRef paths) {
 
     WriteValue("PinnedPaths", _paths, "App")
     return _length
-}
-
-MenuFolderKey(path) {
-    path := RTrim(StrReplace(path, "/", "\"), "\")
-    StringLower, path, path
-    return path
 }

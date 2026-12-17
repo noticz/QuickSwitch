@@ -14,44 +14,64 @@ CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly
     ; Searches for active tab using Explorer window title. 
     ; Returns number of added paths
     _title := WinGetTitle(winId)
-    ; COM wrappers release their references automatically when this function returns.
-    _shellApp := ComObjCreate("Shell.Application")
-    return CollectExplorerPaths(_shellApp.windows, winId, _title, paths, _activeTabOnly)
-}
+    _activePath := ""    
+    _length := paths.length()
 
-CollectExplorerPaths(windows, winId, title, ByRef paths, activeTabOnly := false) {
-    activePath := false
-    initialLength := paths.Length()
-    for explorer in windows {
-        ; A disconnected Shell.Windows entry must not discard other windows.
-        try {
-            if (winId != explorer.hwnd)
+    try {
+        _shellApp := 0
+        _shellApp := ComObjCreate("Shell.Application")
+        
+        for _win in _shellApp.windows {
+            try {
+                _handle := _win.hwnd
+                if (winId != _handle)
+                    continue
+                _url := _win.locationURL
+                _name := _win.locationName
+            } catch _ex {
+                ; A disconnected entry must not interrupt other Explorer tabs.
                 continue
-            location := explorer.locationURL
-            path := false
-            if location
-                path := [explorer.document.folder.self.path, "Explorer"]
-            locationName := explorer.locationName
-        } catch explorerError {
-            continue
-        }
-        if (!activePath && title == locationName) {
-            if activeTabOnly {
-                if path {
-                    paths.Push(path)
-                    return 1
-                }
-                return 0
             }
-            activePath := path
-            continue
+            
+            ; Get current path.
+            ; System paths (e.g. This PC) have an empty `locationURL` property and we must skip them.
+            ; Some virtual folders (e.g. This PC on some systems) instead have a non-empty
+            ; pseudo-URL like "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", so `locationURL` alone
+            ; isn't a reliable check: accessing `.document.folder.self.path` for those throws a
+            ; COM error (0x8000FFFF), which used to abort this whole loop and get logged on every
+            ; poll. Treat that failure the same as an empty `locationURL`: skip just this window.
+            _path := false
+            if _url {
+                try _path := [_win.document.folder.self.path, "Explorer"]
+            }
+            
+            ; Get active tab           
+            if (!_activePath && (_title == _name)) {
+                if _activeTabOnly {
+                    if _path {
+                        paths.push(_path)
+                        return 1
+                    }
+                    return 0
+                }
+                
+                _activePath := _path
+                continue
+            }
+            
+            if (!_activeTabOnly && _path) {
+                paths.push(_path)
+            }
         }
-        if (!activeTabOnly && path)
-            paths.Push(path)
+    } finally {
+        if _shellApp
+            ObjRelease(_shellApp)
     }
-    if activePath
-        paths.InsertAt(initialLength + 1, activePath)
-    return paths.Length() - initialLength
+    
+    if _activePath
+        paths.insertAt(_length + 1, _activePath)
+
+    return paths.length() - _length
 }
 
 ;─────────────────────────────────────────────────────────────────────────────

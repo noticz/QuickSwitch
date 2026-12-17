@@ -164,7 +164,8 @@ BuildPaintedPanel(menuHandle) {
         command := (itemState & 3 || separator) ? 0 : itemId
         rowHeight := separator ? 4 : Max(IconsSize + 6, Round(panelPoints * A_ScreenDPI / 72) + 10)
         iconIndex := -1
-        if (ShowIcons && bitmap > 12)
+        ; GDI handles may be sign-extended. Exclude only null and menu pseudo-handles.
+        if (ShowIcons && bitmap != -1 && (bitmap & 0xFFFFFFFF) > 12 && (bitmap & 0xFFFFFFFF) != 0xFFFFFFFF)
             iconIndex := DllCall("Comctl32\ImageList_Add", "Ptr", PanelImages, "Ptr", bitmap, "Ptr", 0)
         plainText := StrReplace(RegExReplace(labelText, "&(?!&)"), "&&", "&")
         VarSetCapacity(size, 8, 0)

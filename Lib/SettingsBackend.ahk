@@ -33,7 +33,8 @@ SaveSettings() {
     
     WriteValues()
     ReadValues()
-    try Menu, ContextMenu, Delete
+    RefreshRecentFolderCache()
+    DeleteMenu()
     
     if ShowFavorites
         GetFavoritePaths(FavoritePaths, FavoritesDir)

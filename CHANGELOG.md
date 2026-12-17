@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.23 Improved — 2026-12-17 (beta)
+
+- Merged [upstream 1.9.23](https://github.com/JoyHak/QuickSwitch/tree/1b421a4c1e729a5b2722e7951329175089531aa2), including the new path and string helpers, Total Commander fixes, settings and theme changes, and upstream tests.
+- Restored upstream Explorer cleanup and virtual-folder handling while isolating disconnected Explorer entries.
+- For standalone Explorer navigation, match the active tab through IShellBrowser when several entries share one window. Skip ambiguous navigation if the tab cannot be identified. Windows 11 multi-tab behavior still needs live verification.
+- Warm the Recent shortcut cache at startup and refresh on new dialogs, settings saves, and standalone menu invocation. Removed the two-second background scan.
+- Share SelectPath and its menu offset with recent folders. Match pins by folder, independent of row number.
+- Retain short-label disambiguation and panel docking. Use upstream duplicate handling for standard sections and compare recent-folder keys without changing displayed paths.
+- Keep valid sign-extended bitmap handles when drawing panel icons.
+- Corrected the test runner success exit code and made test fixtures independent of personal logs. Guarded hotkey focus changes and keyed the favorites cache by directory and timestamp.
+- Split settings validation by purpose and honor an explicitly blank tray icon for portable installations.
+
+
 ## 1.9.22 Improved — 2026-12-13 (beta)
 
 This fork is based on [JoyHak/QuickSwitch 1.9.22](https://github.com/JoyHak/QuickSwitch/tree/2ff907934b882bb7fb7f24b0fb0dadc67d0cf0c6). Upstream marks this version as a beta. The script's numeric version remains 1.9.22; “Improved” identifies this fork. Only the Improved implementation is maintained.

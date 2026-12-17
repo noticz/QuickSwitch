@@ -1,11 +1,12 @@
 ﻿ScriptName    := "QuickSwitch"
 ;@Ahk2Exe-SetProductName %A_PriorLine~.*"(.*)"~$1%
-ScriptVersion := "1.9.22"
+ScriptVersion := "1.9.23"
 ;@Ahk2Exe-SetVersion %A_PriorLine~.*"(.*)"~$1%
 ;@Ahk2Exe-Set IsPreRelease, 1
 ScriptRepo    := "https://github.com/noticz/QuickSwitch"
 IssueTracker  := "https://github.com/noticz/QuickSwitch/issues/new?template=bug-report.yaml"
-;@Ahk2Exe-SetDescription %A_PriorLine~.*"(.*)"~$1%
+ScriptDescription := "Quickly Switch to the folder from any file manager v" ScriptVersion
+;@Ahk2Exe-SetDescription %A_PriorLine~.*"(.*)v" ScriptVersion~$1%
 ;@Ahk2Exe-SetMainIcon Icons\QuickSwitch.ico
 ;@Ahk2Exe-SetCopyright Rafaello
 ;@Ahk2Exe-SetCompanyName ToYu studio
@@ -37,12 +38,15 @@ ManagersPaths  := []
 ClipboardPaths := []
 
 #Include <Log>
+#Include <String>
+#Include <Path>
 #Include <Tray>
 #Include <Values>
-#Include <FileDialogs>
 
 #Include <Elevated>
 #Include <Windows>
+
+#Include <FileDialogs>
 #Include <ManagerMessages>
 #Include <ManagerClasses>
 #Include <TotalCommander>
@@ -66,7 +70,7 @@ if IsFile(INI) {
     ReadValues()
     ReadDialogs()
     ReadPinnedPaths(PinnedPaths)
-    Last.AutoStartup  := AutoStartup 
+    Last.AutoStartup  := AutoStartup
 } else {
     IsNewUser := true
     Last.AutoStartup  := false
@@ -84,7 +88,7 @@ ValidateKey("EnforceKey",  EnforceKey,  "$",  "On",   "EnforceShowMenu")
 InitAutoStartup()
 SetMenuDarkTheme()
 InitWelcomeMessage()
-InitRecentFolderCache()
+RefreshRecentFolderCache()
 
 OnClipboardChange("GetClipboardPaths", ShowClipboard)
 if ShowFavorites
@@ -117,8 +121,9 @@ Loop {
                 WinWaitNotActive, % "ahk_id " DialogId
                 continue
             }
-            
-            DialogProcess := GetWinProcess(DialogId, true)
+
+            RefreshRecentFolderCache()
+            DialogProcess := GetProcessName(DialogId, true)
             DialogTitle   := WinGetTitle(DialogId)
             FingerPrint   := DialogProcess "___" DialogTitle
 
@@ -137,12 +142,12 @@ Loop {
                 DialogAction := AutoSwitch
             }
         }
-        
+
         ; Get paths for Menu sections
-        if (ShowFavorites && IsDialogClosed)
+        if (ShowFavorites || ShowRecents)
             GetFavoritePaths(FavoritePaths, FavoritesDir)
 
-        if ShowManagers {
+        if (ShowManagers || ShowRecents) {
             ; Disable clipboard analysis while file managers transfer data through it
             OnClipboardChange("GetClipboardPaths", false)
             GetPaths(ManagersPaths := []
@@ -153,7 +158,7 @@ Loop {
         OnClipboardChange("GetClipboardPaths", ShowClipboard)
 
         ; Force menu re-creation on first hotkey press
-        try Menu, % "ContextMenu", % "Delete"
+        DeleteMenu()
 
         if (DialogAction = 1) {
             ; Perform AutoSwitch after preparation
@@ -194,12 +199,8 @@ Loop {
     } catch GlobalEx {
         LogException(GlobalEx)
 
-        if (ErrorsCount > 10) {
-            if MsgError("Too many errors occurred in a short period of time.`nDo you want to report about it?")
-                TrayIssueTracker()
-
-            ExitApp
-        }
+        if (ErrorsCount > 10)
+            Terminate("Too many errors occurred in a short period of time.")
     }
 
     Sleep 200
@@ -217,10 +218,7 @@ Loop {
 }   ; End of main loop
 
 
-if MsgError("An error occurred while waiting for the file dialog to appear.`nDo you want to report about error?")
-    TrayIssueTracker()
-
-ExitApp
+Terminate("An error occurred while waiting for the file dialog to appear.")
 
 ;@Ahk2Exe-IgnoreBegin Alt + Tilde ~ (or backtick `)
 !sc029::

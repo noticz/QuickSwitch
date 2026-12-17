@@ -24,7 +24,7 @@ SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
         , "UInt", 0) {
         return LogError("Unable to retrieve system font"
                       , "menu font"
-                      , "Result: " A_LastError)
+                      , GetErrorMessage())
     }
     
     ; Get pointer to lfMenuFont
@@ -58,7 +58,7 @@ SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
         , "UInt", SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) {
         return LogError("Unable to set system font"
                       , "menu font"
-                      , "Result: " A_LastError)
+                      , GetErrorMessage())
     }
     
     ; Allow system time to broadcast WM_SETTINGCHANGE and update UI
@@ -166,7 +166,7 @@ EnumFontFamilies(_lpelfe, _lpntme, _fontType, _lParam) {
     _font := StrGet(_lpelfe + 28, "UTF-16")
 
     ; Skip vertical fonts
-    if (SubStr(_font, 1, 1) = "@")
+    if IsStr(_font, "@", 1)
         return 1
 
     ; Check exclusions
@@ -332,4 +332,24 @@ EnumMetafileFont(_hdc, _table, _record, _tableEntries, _logFont) {
         DllCall("RtlMoveMemory", "ptr", _logFont, "ptr", _record + elfLogFontOff, "ptr", sizeOfLFW)
     }
     return 1
+}
+
+ValidateFont(_paramName, ByRef font) {
+    if (font != "") {
+        static list := "|" GetInstalledFonts() "|"
+        if InStr(list, "|" font "|") {
+            return _paramName "=" font "`n"
+        }
+        
+        if !_paramName
+            return ""
+
+        LogError("Font is not installed: '" font "'", _paramName)
+        
+        _default := ReadValue(_paramName, , A_Space)
+        font := _default
+        return _paramName "=" _default "`n"
+    }
+
+    return _paramName "=`n"
 }

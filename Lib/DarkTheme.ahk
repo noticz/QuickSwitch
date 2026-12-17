@@ -64,18 +64,18 @@ IsCheckbox(_control) {
 SetWindowTheme(_winId, _theme := "DarkMode_DarkTheme", _enforce := false) {
     global IsThemesAvailable
     
-    static uxTheme := DllCall("LoadLibrary", "str", "uxTheme.dll", "ptr")
+    static uxTheme := DllCall("LoadLibrary", "str", "uxtheme.dll", "ptr")
 	static SetWindowTheme := DllCall("GetProcAddress", "ptr", uxTheme, "astr", "SetWindowTheme", "ptr")
     static WM_THEMECHANGED := 0x031A
     
-    SetImmersiveDarkMode(_winId)
-
-    if (IsThemesAvailable && !_enforce) {
-        _theme := "DarkMode_DarkTheme"
-    }
-    
     if !SetWindowTheme
         return
+    
+    SetImmersiveDarkMode(_winId)
+
+    if (IsThemesAvailable && !_enforce)
+        _theme := "DarkMode_DarkTheme"
+    
     DllCall(SetWindowTheme, "ptr", _winId, "str", _theme, "ptr", 0)
     SendMessageW(_winId, WM_THEMECHANGED)
 }
@@ -91,8 +91,8 @@ GetImmersiveDarkMode() {
 }
 
 SetImmersiveDarkMode(_winId, _state := true) {
-    static themeModule := DllCall("LoadLibrary", "str", "uxTheme.dll", "ptr")
-    static dwmModule := DllCall("LoadLibrary", "str", "dwmapi.dll", "ptr")
+    static uxTheme := DllCall("LoadLibrary", "str", "uxtheme.dll", "ptr")
+    static dwmApi := DllCall("LoadLibrary", "str", "dwmapi.dll", "ptr")
     static AllowDarkModeForWindow := 0
     static DwmSetWindowAttribute  := 0
 
@@ -101,10 +101,10 @@ SetImmersiveDarkMode(_winId, _state := true) {
         return
         
     if !AllowDarkModeForWindow {        
-        AllowDarkModeForWindow := DllCall("GetProcAddress", "ptr", themeModule, "ptr", 133, "ptr")
+        AllowDarkModeForWindow := DllCall("GetProcAddress", "ptr", uxTheme, "ptr", 133, "ptr")
     }
     if !DwmSetWindowAttribute {
-        DwmSetWindowAttribute  := DllCall("GetProcAddress", "ptr", dwmModule, "astr", "DwmSetWindowAttribute", "ptr")
+        DwmSetWindowAttribute  := DllCall("GetProcAddress", "ptr", dwmApi, "astr", "DwmSetWindowAttribute", "ptr")
     }
     
     if AllowDarkModeForWindow
@@ -351,9 +351,9 @@ IsDarkTheme() {
         RegRead, _theme,    % reg,                % "CurrentTheme"
         RegRead, _appLight, % reg "\Personalize", % "AppsUseLightTheme"
         ; RegRead, _sysLight, % reg "\Personalize", % "SystemUsesLightTheme"
-
+        
         return (_appLight = 0)
-            && !(_theme ~= "Ui).*\b(dark|night|gray)\b.*")
+            && !(_theme ~= "Ui).*\b(dark|night|gray|custom)\b.*")
     }
     return false
 }
@@ -368,7 +368,7 @@ SetMenuDarkTheme() {
         return
     }
 
-    static uxTheme := DllCall("LoadLibrary", "str", "uxTheme.dll", "ptr")
+    static uxTheme := DllCall("LoadLibrary", "str", "uxtheme.dll", "ptr")
 	static SetPreferredAppMode := DllCall("GetProcAddress", "ptr", uxTheme, "ptr", 135, "ptr")
 	static FlushThemes := DllCall("GetProcAddress", "ptr", uxTheme, "ptr", 136, "ptr")
 
@@ -416,4 +416,28 @@ SetPickedColor(_control := 0) {
     _result := ShowColorPicker(SettingsId, _color)
     if (_result != "")
         GuiControl,, % _name, % ToHexString(ToBGR(_result))
+}
+
+ValidateColor(_paramName, ByRef color) {
+    /*
+    Searches for a HEX number in any form: 0x, #, h, ...
+
+    If found, returns "paramName=color".
+    If color is incorrect, reads it from INI
+    */
+
+    if (color != "") {
+        if (RegExMatch(color, "i)[a-f0-9]{6}$", _color))
+            return _paramName "=" _color "`n"
+
+        if !_paramName
+            return ""
+
+        LogError("Wrong color: '" color "'. Enter the HEX value", _paramName)
+        _default := ReadValue(_paramName, , A_Space)
+        color := _default
+        return _paramName "=" _default "`n"
+    }
+
+    return _paramName "=`n"
 }
