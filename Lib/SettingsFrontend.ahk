@@ -84,18 +84,17 @@ ShowSettings() {
     Gui, Add, UpDown, Range0-9999 vNumberOfRecents, %NumberOfRecents%
 
     Gui, Add, Text, x%MarginX% y+%MarginH% Section, Menu position
-    Gui, Add, DropDownList, ys-4 w140 AltSubmit vMenuDockSide gToggleMenuPlacement Choose%MenuDockSide%, Normal|Left of dialog|Right of dialog
+    Gui, Add, DropDownList, x+8 ys-4 w103 AltSubmit vMenuDockSide gToggleMenuPlacement Choose%MenuDockSide%, Normal|Left of dialog|Right of dialog
 
-    ; The follow options and pixel offsets share a row.
-    Gui, Add, Text, x%MarginX% y+%MarginH% Section vOffsetCaption, Menu offset
-    Gui, Add, Text, x+16 ys vOffsetLabelX, X
-    Gui, Add, Edit, x+5 ys-4 w76 Limit5 Right vOffsetEditX
+    Gui, Add, Text, x+10 ys vOffsetCaption, Menu offset
+    Gui, Add, Text, x+6 ys vOffsetLabelX, X
+    Gui, Add, Edit, x+3 ys-4 w64 h22 Limit5 Right vOffsetEditX
     Gui, Add, UpDown, Range-9999-9999 +0x80 vMenuOffsetX, %MenuOffsetX%
-    Gui, Add, Text, x+16 ys vOffsetLabelY, Y
-    Gui, Add, Edit, x+5 ys-4 w76 Limit5 Right vOffsetEditY
+    Gui, Add, Text, x+8 ys vOffsetLabelY, Y
+    Gui, Add, Edit, x+3 ys-4 w64 h22 Limit5 Right vOffsetEditY
     Gui, Add, UpDown, Range-9999-9999 +0x80 vMenuOffsetY, %MenuOffsetY%
-    Gui, Add, Text, xs ys Hidden vFollowCaption, When moving the dialog
-    Gui, Add, DropDownList, ys-4 w210 Hidden AltSubmit vMenuFollowMode Choose%MenuFollowMode%, Normal popup|Reopen popup after dragging|Floating panel follows dragging
+    Gui, Add, Text, x%MarginX% y+%MarginH% Section Hidden vFollowCaption, When moving the dialog
+    Gui, Add, DropDownList, x+84 ys-4 w210 Hidden AltSubmit vMenuFollowMode Choose%MenuFollowMode%, Normal popup|Reopen popup after dragging|Floating panel follows dragging
     ToggleMenuPlacement()
 
     Gui, Tab, 2 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
