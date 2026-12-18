@@ -24,6 +24,18 @@
     return false
 }
 
+WaitForFileControls(_dialog, ByRef _edit, ByRef _enter) {
+    ; Some applications activate their dialog before creating the file controls.
+    Loop, 12 {
+        if !WinActive("ahk_id " _dialog)
+            return false
+        if IsFileDialog(_dialog, _edit, _enter)
+            return true
+        Sleep, 40
+    }
+    return false
+}
+
 IsFileDialog(ByRef dialogId, ByRef editId := 0, ByRef sendEnter := false) {
     ; Checks all dialog controls and returns "true"
     ; if required controls found, otherwise returns "false"
@@ -77,6 +89,8 @@ ReadDialogs() {
     Loop, Parse, _dialogs, `n
     {
         _parts  := StrSplit(A_LoopField, "=")
+        if (Trim(_parts[1]) = "")
+            continue
         FileDialogs[_parts[1]] := _parts[2]
     }
 }
@@ -86,6 +100,8 @@ WriteDialogs() {
     
     _str := ""
     for _dialog, _action in FileDialogs {
+        if (Trim(_dialog) = "")
+            continue
         _str .= _dialog "=" _action "`n"
     }
     

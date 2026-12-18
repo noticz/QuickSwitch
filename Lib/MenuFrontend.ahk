@@ -248,6 +248,7 @@ ShowMenu(_posX := "", _posY := "") {
     To prevent this we must use different approach, see SetForegroundWindow() in Lib\Windows.ahk
     */
     global IsDialogClosed, DialogId, MenuFollowMode, MenuDockSide, FollowDialog
+    global MenuOffsetX, MenuOffsetY
     if (MenuFollowMode = 3 && MenuDockSide != 1 && !IsDialogClosed) {
         FollowDialog := 0
         CreateMenu()
@@ -264,7 +265,13 @@ ShowMenu(_posX := "", _posY := "") {
             _posY := lastPosY
         } else {
             WinGetPos, _posX, _posY,,, % "ahk_id " DialogId
+            if (_posX = "" || _posY = "")
+                return false
             _posY += 100  ; position just below the dialog title
+            if (MenuDockSide = 1) {
+                _posX += MenuOffsetX
+                _posY += MenuOffsetY
+            }
         }
     }
     if (_posX = "" || _posY = "") {

@@ -139,6 +139,15 @@ InitAutoStartup() {
     }
 }
 
+ToggleMenuPlacement() {
+    GuiControlGet, _side,, MenuDockSide
+    for _, _control in ["OffsetCaption", "OffsetLabelX", "OffsetEditX", "MenuOffsetX"
+                      , "OffsetLabelY", "OffsetEditY", "MenuOffsetY"]
+        GuiControl, % "Show" (_side = 1), % _control
+    for _, _control in ["FollowCaption", "MenuFollowMode"]
+        GuiControl, % "Show" (_side != 1), % _control
+}
+
 ToggleShowAlways() {
     GuiControlGet, _showAlways,, % "ShowAlways"
 

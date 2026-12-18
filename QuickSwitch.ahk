@@ -89,6 +89,8 @@ InitAutoStartup()
 SetMenuDarkTheme()
 InitWelcomeMessage()
 RefreshRecentFolderCache()
+if (ShowRecents && NumberOfRecents > 0)
+    GetRecentFilePaths([], NumberOfRecents)
 
 OnClipboardChange("GetClipboardPaths", ShowClipboard)
 if ShowFavorites
@@ -109,7 +111,11 @@ Loop {
     WinWaitActive, % "ahk_class #32770"
 
     try {
-        DialogId := WinGetActive()
+        ; Menu hotkeys can change DialogId while the watcher is suspended.
+        WatchedDialog := WinActive("ahk_class #32770")
+        if !WatchedDialog
+            continue
+        DialogId := WatchedDialog
 
         if FromSettings {
             GuiEscape()
@@ -117,13 +123,13 @@ Loop {
 
         SendEnter := Last.SendEnter
         if (IsDialogClosed || DialogId != Last.DialogId) {
-            if !IsFileDialog(DialogId, EditId, SendEnter) {
-                WinWaitNotActive, % "ahk_id " DialogId
+            if !WaitForFileControls(WatchedDialog, EditId, SendEnter) {
+                WinWaitNotActive, % "ahk_id " WatchedDialog,, 0.5
                 continue
             }
 
             RefreshRecentFolderCache()
-            DialogProcess := GetProcessName(DialogId, true)
+            DialogProcess := GetProcessName(GetProcessId(WatchedDialog), true)
             DialogTitle   := WinGetTitle(DialogId)
             FingerPrint   := DialogProcess "___" DialogTitle
 
@@ -133,7 +139,7 @@ Loop {
             `DialogProcess` key affects all dialogs of this process
             (currently used by Black List).
             */
-            if FileDialogs.HasKey(DialogProcess) {
+            if (DialogProcess != "" && FileDialogs.HasKey(DialogProcess)) {
                 DialogAction := FileDialogs[DialogProcess]
             } else if FileDialogs.HasKey(FingerPrint) {
                 DialogAction := FileDialogs[FingerPrint]
@@ -183,6 +189,8 @@ Loop {
                 SetKeyDelay, -1
             }
         }
+        if (DialogId != WatchedDialog || !WinActive("ahk_id " WatchedDialog))
+            continue
         IsDialogClosed := false
 
         ; Turn on registered hotkey
@@ -203,8 +211,8 @@ Loop {
             Terminate("Too many errors occurred in a short period of time.")
     }
 
-    Sleep 200
-    WinWaitNotActive, % "ahk_id " DialogId
+    ; Never wait on a different window selected by the standalone hotkey.
+    WinWaitNotActive, % "ahk_id " WatchedDialog
     ValidateKey("MainKey", MainKey,, "Off")
 
     ; Clean-up paths from clipboard in the new process
@@ -212,8 +220,8 @@ Loop {
         ClipboardPaths := []
 
     Last.DialogProcess := DialogProcess
-    Last.DialogId  := DialogId
-    IsDialogClosed := !IsWindow(DialogId)
+    Last.DialogId  := WatchedDialog
+    IsDialogClosed := !IsWindow(WatchedDialog) || DialogId != WatchedDialog
 
 }   ; End of main loop
 

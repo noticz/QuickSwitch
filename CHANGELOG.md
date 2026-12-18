@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.23 Improved — 2026-12-18 update
+
+- Added signed X and Y pixel offsets under Settings → Menu → Menu position → Normal. Both default to zero and accept −9,999 through 9,999. Negative values move left or up. Positive values move right or down. The offsets leave side docking and cursor-positioned menus unchanged.
+- Shortened the position dropdown. The row below it switches between offset controls and dialog-follow options.
+- Fixed automatic Open and Save popups by looking up the application using its process ID and ignoring empty blacklist keys. Existing named rules remain in effect.
+- Retry detection while file controls load, keep the watcher attached to the original dialog during hotkey use, and recover when Windows destroys a floating panel with its owner.
+- Warm recent-folder existence checks at startup and reuse results for up to 30 seconds to reduce repeated disk and network checks.
+
 ## 1.9.23 Improved — 2026-12-17 (beta)
 
 - Verified an in-place upgrade from 1.9.19 with existing settings and favorites. On Windows 10, the floating panel attached to a real Open dialog and followed its movement without new logged errors.

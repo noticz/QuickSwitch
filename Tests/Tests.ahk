@@ -687,6 +687,18 @@ TestSettingsGui() {
 
     local _settingsId := WinExist("Settings ahk_class AutoHotkeyGUI")
     Assert(_settingsId, "ShowSettings creates its settings window")
+    GuiControl, Choose, LastTabSettings, 1
+    Assert(IsControlVisible("OffsetEditX") && IsControlVisible("MenuOffsetY"), "Normal placement shows both offsets")
+    GuiControl,, OffsetEditX, -20
+    GuiControl,, OffsetEditY, 35
+    GuiControl, Choose, MenuDockSide, 2
+    ToggleMenuPlacement()
+    Assert(!IsControlVisible("OffsetEditX") && IsControlVisible("MenuFollowMode"), "Docking shows follow controls")
+    GuiControl, Choose, MenuDockSide, 1
+    ToggleMenuPlacement()
+    GuiControlGet, _testX,, MenuOffsetX
+    GuiControlGet, _testY,, MenuOffsetY
+    Assert(_testX = -20 && _testY = 35, "Signed offsets survive switching placement")
 
     local _position := CalculateGuiPosition(100, 50)
     Assert(RegExMatch(_position, "^x-?\d+(?:\.\d+)? y-?\d+(?:\.\d+)?$")

@@ -56,8 +56,16 @@ ShowFollowingPanel() {
     if PanelHwnd
         SetTimer, FollowPanelPosition, 30
     ; Keep the main dialog-watching loop from invalidating this menu's commands.
-    while PanelHwnd
+    _shownPanel := PanelHwnd
+    while (_shownPanel && PanelHwnd = _shownPanel) {
+        ; An owner can destroy its panel without sending a GUI close event.
+        if (!DllCall("IsWindow", "Ptr", _shownPanel) || !DllCall("IsWindow", "Ptr", PanelDialog)
+         || (WinActive("ahk_class #32770") && !WinActive("ahk_id " PanelDialog))) {
+            CloseFollowingPanel()
+            break
+        }
         Sleep, 50
+    }
 }
 
 CreateFollowingPanelWindow(ownerHwnd) {

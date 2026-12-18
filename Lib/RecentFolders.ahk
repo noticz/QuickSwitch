@@ -31,6 +31,8 @@
     }
     linkCache := nextCache
     RecentCandidates := result
+    ; Keep the cache bounded to links still present in Windows Recent.
+    RecentFolderExists("", result)
 }
 
 GetRecentFilePaths(existingPaths, limit) {
@@ -86,12 +88,33 @@ ReadRecentShortcutFolder(link) {
     return folder
 }
 
+RecentFolderExists(_path, _current := "") {
+    static _cache := {}
+    if IsObject(_current) {
+        _keep := {}
+        for _, _folder in _current {
+            _key := RecentFolderKey(_folder)
+            if _cache.HasKey(_key)
+                _keep[_key] := _cache[_key]
+        }
+        _cache := _keep
+        return
+    }
+    _key := RecentFolderKey(_path)
+    _entry := _cache[_key]
+    if (IsObject(_entry) && A_TickCount >= _entry.time && A_TickCount - _entry.time < 30000)
+        return _entry.exists
+    _exists := InStr(FileExist(_path), "D") != 0
+    _cache[_key] := {time: A_TickCount, exists: _exists}
+    return _exists
+}
+
 ValidSpecificRecentFolders(candidates, limit) {
     valid := {}, output := []
     for index, folder in candidates {
         key := RecentFolderKey(folder)
         if !valid.HasKey(key)
-            valid[key] := InStr(FileExist(folder), "D") != 0
+            valid[key] := RecentFolderExists(folder)
         if !valid[key]
             continue
         hasChild := false
@@ -101,7 +124,7 @@ ValidSpecificRecentFolders(candidates, limit) {
             if (SubStr(childKey, 1, StrLen(prefix)) != prefix)
                 continue
             if !valid.HasKey(childKey)
-                valid[childKey] := InStr(FileExist(child), "D") != 0
+                valid[childKey] := RecentFolderExists(child)
             if valid[childKey] {
                 hasChild := true
                 break

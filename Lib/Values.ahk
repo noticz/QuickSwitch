@@ -48,6 +48,7 @@ SetDefaultValues() {
     
     MenuFollowMode := 1
     MenuDockSide := 1
+    MenuOffsetX := 0, MenuOffsetY := 0
     ShowRecents := true
     NumberOfRecents := 5
     RecentCandidates := []
@@ -163,6 +164,8 @@ WriteValues() {
     (LTrim
     MenuFollowMode=" MenuFollowMode "
     MenuDockSide=" MenuDockSide "
+    MenuOffsetX=" MenuOffsetX "
+    MenuOffsetY=" MenuOffsetY "
     ShowRecents=" ShowRecents "
     NumberOfRecents=" NumberOfRecents "
     DarkTheme="               DarkTheme               "
@@ -402,6 +405,13 @@ OnExitCleanup() {
 
 ValidateMenuFollow() {
     global MenuDockSide, MenuFollowMode
+    global MenuOffsetX, MenuOffsetY
+    if MenuOffsetX is not integer
+        MenuOffsetX := 0
+    if MenuOffsetY is not integer
+        MenuOffsetY := 0
+    MenuOffsetX := Max(-9999, Min(9999, MenuOffsetX))
+    MenuOffsetY := Max(-9999, Min(9999, MenuOffsetY))
     if (MenuFollowMode != 2 && MenuFollowMode != 3)
         MenuFollowMode := 1
     if (MenuDockSide != 2 && MenuDockSide != 3)

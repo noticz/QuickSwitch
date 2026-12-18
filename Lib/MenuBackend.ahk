@@ -138,7 +138,7 @@ ToggleBlackList() {
 
     DialogAction := (DialogAction = -1) ? 0 : -1
     
-    if BlackListProcess {
+    if (BlackListProcess && DialogProcess != "") {
         ; All file dialogs, created by this process are added in the Black List
         FileDialogs[DialogProcess] := DialogAction
     } else {
