@@ -31,8 +31,8 @@ ShowSettings() {
     local _input := _noBorderOpt . _fontOpt . " r1 -Wrap -vscroll w"
     
     local tiny   := _input . 4  * (10 + _scale)
-    local short  := _input . 12 * (10 + _scale)
-    local long   := _input . 17 * (10 + _scale)
+    local short  := _input . 11 * (10 + _scale)
+    local long   := _input . 15 * (10 + _scale)
     
     local updown := tiny   . " Limit2"
     local clr    := short  . " Limit8"
@@ -80,21 +80,23 @@ ShowSettings() {
 
     Gui, Add, CheckBox, x%MarginX% y+%MarginH% vShowRecents checked%ShowRecents%, Show &recent folders
     Gui, Add, Text, x%MarginX% y+%MarginH% Section, Number of recent &items
-    Gui, Add, Edit, ys-4 %updown% Limit4
+    Gui, Add, Edit, ys-4 %updown% Limit4 vRecentCountEdit
     Gui, Add, UpDown, Range0-9999 vNumberOfRecents, %NumberOfRecents%
 
+    GuiControlGet, RecentField, Pos, RecentCountEdit
+    local _placementWidth := Round(12 * (10 + _scale))
     Gui, Add, Text, x%MarginX% y+%MarginH% Section, Menu position
-    Gui, Add, DropDownList, x+8 ys-4 w103 AltSubmit vMenuDockSide gToggleMenuPlacement Choose%MenuDockSide%, Normal|Left of dialog|Right of dialog
+    Gui, Add, DropDownList, x%RecentFieldX% ys-4 w%_placementWidth% AltSubmit vMenuDockSide gToggleMenuPlacement Choose%MenuDockSide%, Normal|Left of dialog|Right of dialog
 
-    Gui, Add, Text, x+10 ys vOffsetCaption, Menu offset
-    Gui, Add, Text, x+6 ys vOffsetLabelX, X
-    Gui, Add, Edit, x+3 ys-4 w64 h22 Limit5 Right vOffsetEditX
+    Gui, Add, Text, x%MarginX% y+%MarginH% Section vOffsetCaption, Menu offset
+    Gui, Add, Text, x%RecentFieldX% ys vOffsetLabelX, X
+    Gui, Add, Edit, x+4 ys-4 %tiny% Limit5 Right vOffsetEditX
     Gui, Add, UpDown, Range-9999-9999 +0x80 vMenuOffsetX, %MenuOffsetX%
-    Gui, Add, Text, x+8 ys vOffsetLabelY, Y
-    Gui, Add, Edit, x+3 ys-4 w64 h22 Limit5 Right vOffsetEditY
+    Gui, Add, Text, x+12 ys vOffsetLabelY, Y
+    Gui, Add, Edit, x+4 ys-4 %tiny% Limit5 Right vOffsetEditY
     Gui, Add, UpDown, Range-9999-9999 +0x80 vMenuOffsetY, %MenuOffsetY%
-    Gui, Add, Text, x%MarginX% y+%MarginH% Section Hidden vFollowCaption, When moving the dialog
-    Gui, Add, DropDownList, x+84 ys-4 w210 Hidden AltSubmit vMenuFollowMode Choose%MenuFollowMode%, Normal popup|Reopen popup after dragging|Floating panel follows dragging
+    Gui, Add, Text, xs ys Hidden vFollowCaption, On dialog move
+    Gui, Add, DropDownList, x%RecentFieldX% ys-4 w%_placementWidth% Hidden AltSubmit vMenuFollowMode Choose%MenuFollowMode%, Normal popup|Reopen after move|Follow with panel
     ToggleMenuPlacement()
 
     Gui, Tab, 2 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -243,7 +245,8 @@ ShowSettings() {
     local button := NukeSettings ? "Nuke" : "Reset"
     NukeSettings := false
 
-    Gui, Add, Button, % "x" (CenterX / 1.7) " w" CenterW " gSaveSettings     vSaveButton    Default", % "&OK"
+    GuiControlGet, TabBounds, Pos, LastTabSettings
+    Gui, Add, Button, % "x" Round(TabBoundsX + (TabBoundsW - 3 * CenterW - 2 * CenterH) / 2) " w" CenterW " gSaveSettings     vSaveButton    Default", % "&OK"
     Gui, Add, Button, % "x+" CenterH " yp wp             gGuiEscape          vCancelButton",          % "&Cancel"
     Gui, Add, Button, % "x+" CenterH " yp wp             g" button "Settings vResetButton",           % "&" button
 
