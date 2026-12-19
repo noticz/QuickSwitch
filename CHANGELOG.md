@@ -2,6 +2,7 @@
 
 ## 1.9.23 Improved — 2026-12-18 update
 
+- Added **Show Menu after dragging dialog** under Settings → App, enabled by default. The popup reopens after the active Open or Save dialog moves, using the configured placement and offsets. Blacklisted dialogs and floating panels are excluded. The separate docked **Reopen after move** mode remains available when this checkbox is off.
 - Added signed X and Y pixel offsets under Settings → Menu → Menu position → Normal. Both default to zero and accept −9,999 through 9,999. Negative values move left or up. Positive values move right or down. The offsets leave side docking and cursor-positioned menus unchanged.
 - Narrowed the settings window and aligned the Menu position and On dialog move dropdowns. Normal placement uses the second row for X and Y offsets with the same spinner widths as the recent count.
 - Fixed automatic Open and Save popups by looking up the application using its process ID and ignoring empty blacklist keys. Existing named rules remain in effect.

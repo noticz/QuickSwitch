@@ -47,6 +47,7 @@ SetDefaultValues() {
     global
     
     MenuFollowMode := 1
+    ShowAfterDrag := true
     MenuDockSide := 1
     MenuOffsetX := 0, MenuOffsetY := 0
     ShowRecents := true
@@ -163,6 +164,7 @@ WriteValues() {
     local _values := "
     (LTrim
     MenuFollowMode=" MenuFollowMode "
+    ShowAfterDrag=" ShowAfterDrag "
     MenuDockSide=" MenuDockSide "
     MenuOffsetX=" MenuOffsetX "
     MenuOffsetY=" MenuOffsetY "

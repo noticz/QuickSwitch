@@ -196,6 +196,7 @@ Loop {
         ; Turn on registered hotkey
         ValidateKey("MainKey", MainKey,, "On")
 
+        ArmPopupFollow()
         if IsMenuReady() {
             FromSettings := false
             ShowMenu()  ; halt main thread

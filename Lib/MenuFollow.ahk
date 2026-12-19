@@ -1,24 +1,46 @@
 ﻿; Popup mode uses the Windows move/size-ended event, not a guessed delay.
 ArmPopupFollow() {
     global FollowDialog, DialogId, MenuFollowMode, MenuDockSide, IsDialogClosed
-    static hook := 0, callback := RegisterCallback("PopupMoveEnded", "", 7)
+    static hook := 0, callback := RegisterCallback("PopupMoveEvent", "", 7)
+    SetTimer, ReopenFollowPopup, Off
     FollowDialog := 0
-    if (MenuFollowMode != 2 || MenuDockSide = 1 || IsDialogClosed)
+    if !CanReopenDialogMenu()
         return
     FollowDialog := DialogId
     if !hook
-        hook := DllCall("SetWinEventHook", "UInt", 0xB, "UInt", 0xB, "Ptr", 0
+        hook := DllCall("SetWinEventHook", "UInt", 0xA, "UInt", 0xB, "Ptr", 0
                       , "Ptr", callback, "UInt", 0, "UInt", 0, "UInt", 0, "Ptr")
 }
-PopupMoveEnded(hook, event, hwnd, objectId, childId, threadId, eventTime) {
-    global FollowDialog, MenuFollowMode
-    if (hwnd = FollowDialog && FollowDialog && MenuFollowMode = 2)
+CanReopenDialogMenu() {
+    global ShowAfterDrag, MenuDockSide, MenuFollowMode, DialogAction, IsDialogClosed
+    if (IsDialogClosed || DialogAction = -1)
+        return false
+    if (MenuDockSide != 1 && MenuFollowMode = 3)
+        return false
+    return ShowAfterDrag || (MenuDockSide != 1 && MenuFollowMode = 2)
+}
+PopupMoveEvent(hook, event, hwnd, objectId, childId, threadId, eventTime) {
+    global FollowDialog
+    static _moving := 0, _startX := 0, _startY := 0
+    if (!FollowDialog || hwnd != FollowDialog)
+        return
+    if (event = 0xA) {
+        SetTimer, ReopenFollowPopup, Off
+        WinGetPos, _startX, _startY,,, % "ahk_id " hwnd
+        _moving := hwnd
+        return
+    }
+    if (_moving != hwnd)
+        return
+    _moving := 0
+    WinGetPos, _endX, _endY,,, % "ahk_id " hwnd
+    if (_endX != "" && _endY != "" && (_endX != _startX || _endY != _startY))
         SetTimer, ReopenFollowPopup, -80
 }
 ReopenFollowPopup() {
-    global FollowDialog, DialogId, MenuFollowMode, MenuDockSide
-    if (FollowDialog && FollowDialog = DialogId && MenuFollowMode = 2
-     && MenuDockSide != 1 && WinActive("ahk_id " FollowDialog))
+    global FollowDialog, DialogId
+    if (FollowDialog && FollowDialog = DialogId && CanReopenDialogMenu()
+     && WinActive("ahk_id " FollowDialog))
         ShowMenu()
 }
 
