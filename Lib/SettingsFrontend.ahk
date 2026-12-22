@@ -27,20 +27,20 @@ ShowSettings() {
     local _scale := (MainFontSize != 0) ? ((MainFontSize - 8) * 1.5) : 0
 
     ; Edit fields: one row, no multi-line word wrap, no vertical scrollbar
-    local _noBorderOpt := " -E0x200 -Border "
-    local _input := _noBorderOpt . _fontOpt . " r1 -Wrap -vscroll w"
+    local _fieldEdge := " +E0x200 "
+    local _input := _fieldEdge . _fontOpt . " r1 -Wrap -vscroll w"
     
-    local tiny   := _input . 4  * (10 + _scale)
+    local tiny   := _input . Round(5 * (10 + _scale))
     local short  := _input . 11 * (10 + _scale)
     local long   := _input . 15 * (10 + _scale)
     
     local updown := tiny   . " Limit2"
     local clr    := short  . " Limit8"
-    local list   := "r4 w" . 12 * (10 + _scale) . _noBorderOpt . _fontOpt
+    local list   := "r4 w" . 12 * (10 + _scale) . _fieldEdge . _fontOpt
     
     ; Split settings to the tabs
-    ; One row, no border
-    Gui, Add, Tab3, % "-Wrap +0x100 AltSubmit vLastTabSettings " _fontOpt " Choose" LastTabSettings, % "Menu|Theme|Short path|App|Reset"
+    ; Standard tabs retain the frame around the active page.
+    Gui, Add, Tab3, % "-Wrap -Theme AltSubmit vLastTabSettings " _fontOpt " Choose" LastTabSettings, % "Menu|Theme|Short path|App|Reset"
 
     /*
         To align "Edit" fields to the right after the "Text" fields,
@@ -64,7 +64,8 @@ ShowSettings() {
     Gui, Add, Edit,         ys-4  %updown%
     Gui, Add, UpDown,       Range1-99                       vAutoSwitchIndex      Section,                          %AutoSwitchIndex%
     Gui, Add, Text,         ys+4                            vCenteredText         Section,                          path from
-    Gui, Add, DropDownList, ys-3  w%MarginW%                vAutoSwitchTarget,                                      PinnedPaths|FavoritePaths|ManagersPaths|ClipboardPaths|MenuStack
+    local _targetWidth := Round(10 * (10 + _scale))
+    Gui, Add, DropDownList, ys-3  w%_targetWidth%                vAutoSwitchTarget,                                      PinnedPaths|FavoritePaths|ManagersPaths|ClipboardPaths|MenuStack
     try GuiControl, % "ChooseString", % "AutoSwitchTarget", % AutoSwitchTarget
 
     GuiControlGet, Center, pos, CenteredText

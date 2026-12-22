@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.23 Improved — 2026-12-22 update
+
+- Restored the frame around all five Settings tabs and visible borders on text fields, numeric inputs, font selectors, and hotkey controls.
+- Widened the numeric fields and adjusted the Auto Switch dropdown so values are easier to read while keeping the Settings window compact.
+
 ## 1.9.23 Improved — 2026-12-18 update
 
 - Added **Show Menu after dragging dialog** under Settings → App, enabled by default. The popup reopens after the active Open or Save dialog moves, using the configured placement and offsets. Blacklisted dialogs and floating panels are excluded. The separate docked **Reopen after move** mode remains available when this checkbox is off.
