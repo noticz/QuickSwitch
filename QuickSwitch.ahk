@@ -106,6 +106,12 @@ if ShowAfterRestart
     EnforceShowMenu()
 ;@Ahk2Exe-IgnoreEnd
 
+; A dialog can regain focus many times while its controls or child windows are in use.
+HandledDialogs := {}
+; EVENT_SYSTEM_FOREGROUND, skipping QuickSwitch's own menus and settings.
+FocusCallback := RegisterCallback("TrackDialogFocus", "", 7)
+FocusHook := DllCall("SetWinEventHook", "UInt", 3, "UInt", 3, "Ptr", 0
+                  , "Ptr", FocusCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
 Loop {
     ; Wait for any "Open/Save as" file dialog
     WinWaitActive, % "ahk_class #32770"
@@ -166,7 +172,14 @@ Loop {
         ; Force menu re-creation on first hotkey press
         DeleteMenu()
 
-        if (DialogAction = 1) {
+        if (DialogId != WatchedDialog || !WinActive("ahk_id " WatchedDialog))
+            continue
+        for PreviousDialog in HandledDialogs {
+            if !IsWindow(PreviousDialog)
+                HandledDialogs.Delete(PreviousDialog)
+        }
+        FirstActivation := !HandledDialogs.HasKey(WatchedDialog)
+        if (FirstActivation && DialogAction = 1) {
             ; Perform AutoSwitch after preparation
             if (AutoSwitchTarget = "MenuStack")
                 CreateMenu()  ; create MenuStack
@@ -192,13 +205,17 @@ Loop {
         if (DialogId != WatchedDialog || !WinActive("ahk_id " WatchedDialog))
             continue
         IsDialogClosed := false
+        ReturnedToDialog := HandledDialogs[WatchedDialog]
+        HandledDialogs[WatchedDialog] := false
 
         ; Turn on registered hotkey
         ValidateKey("MainKey", MainKey,, "On")
 
         ArmPopupFollow()
-        if IsMenuReady() {
-            FromSettings := false
+        OpenPopup := (FirstActivation || ReturnedToDialog || ShowAlways || FromSettings && ShowAfterSettings)
+                  && IsMenuReady() && DialogAction != -1
+        FromSettings := false
+        if OpenPopup {
             ShowMenu()  ; halt main thread
         }
 
@@ -214,6 +231,8 @@ Loop {
 
     ; Never wait on a different window selected by the standalone hotkey.
     WinWaitNotActive, % "ahk_id " WatchedDialog
+    if !FocusHook
+        TrackDialogFocus(0, 3, WinGetActive(), 0, 0, 0, 0)
     ValidateKey("MainKey", MainKey,, "Off")
 
     ; Clean-up paths from clipboard in the new process
@@ -228,6 +247,27 @@ Loop {
 
 
 Terminate("An error occurred while waiting for the file dialog to appear.")
+
+TrackDialogFocus(_hook, _event, _window, _object, _child, _thread, _time) {
+    global HandledDialogs
+    if (!_window || !HandledDialogs.Count() || _window = A_ScriptHwnd)
+        return
+    if !DllCall("IsWindowVisible", "Ptr", _window)
+        return
+    WinGetClass, _class, % "ahk_id " _window
+    if (_class = "#32768" || _class = "ComboLBox" || _class = "tooltips_class32")
+        return
+    ; An owned prompt or dropdown is part of the same dialog interaction.
+    for _dialog, _away in HandledDialogs {
+        if (_away || _window = _dialog)
+            continue
+        _owner := DllCall("GetWindow", "Ptr", _window, "UInt", 4, "Ptr")
+        while (_owner && _owner != _dialog)
+            _owner := DllCall("GetWindow", "Ptr", _owner, "UInt", 4, "Ptr")
+        if (!_owner && !DllCall("IsChild", "Ptr", _dialog, "Ptr", _window))
+            HandledDialogs[_dialog] := true
+    }
+}
 
 ;@Ahk2Exe-IgnoreBegin Alt + Tilde ~ (or backtick `)
 !sc029::

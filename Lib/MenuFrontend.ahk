@@ -4,6 +4,8 @@ Displayed and actual paths are independent of each other,
 which allows menu to display anything (e.g. short path)
 */
 
+ContextPopupActive := false
+
 LoadIcon(_icon, _iconNumber := 1, _options := "") {
     global IconsDir, IconsSize
 
@@ -303,7 +305,10 @@ ShowMenu(_posX := "", _posY := "") {
     If the menu does not respond for a long time and the active window has already changed,
     the menu will be hidden automatically.
     */
-    _HideMenu := RegisterCallback("HideMenu", "F")
+    ; A queued WM_TIMER may arrive after KillTimer. Keep its callback valid.
+    global ContextPopupActive
+    static _HideMenu := RegisterCallback("HideMenu", "F", 4)
+    ContextPopupActive := true
     DllCall("SetTimer"
         , "Ptr", A_ScriptHwnd, "Ptr", _timerId := 1
         , "UInt", 1000  ; polling time in milliseconds
@@ -317,24 +322,18 @@ ShowMenu(_posX := "", _posY := "") {
         , "Ptr", A_ScriptHwnd  ; handle to the activated script window that will own the Menu
         , "Ptr", 0)
 
+    ContextPopupActive := false
     DllCall("KillTimer",  "Ptr", A_ScriptHwnd, "Ptr", _timerId)
     DllCall("KillTimer", "Ptr", A_ScriptHwnd, "Ptr", 2)
-    DllCall("GlobalFree", "Ptr", _HideMenu, "Ptr")
 
     if (_cmd) {
         ; Execute menu action (send WM_COMMAND)
         return SendMessageW(A_ScriptHwnd, 0x0111, _cmd)
     }
 
-    ; Switch windows focus
-    _activeId := WinGetActive()
-    if (_activeId != A_ScriptHwnd) {
-        ; Activate current visible window
-        SetForegroundWindow(_activeId)
-    } else {
-        ; Activate file dialog again
-        SetForegroundWindow(DialogId)
-    }
+    ; Restore focus only if the user hasn't already activated another window.
+    if (WinGetActive() = A_ScriptHwnd && IsWindow(DialogId))
+        DllCall("SetForegroundWindow", "Ptr", DialogId)
 }
 
 EnforceShowMenu() {
@@ -364,15 +363,10 @@ EnforceShowMenu() {
 }
 
 HideMenu(_winId, _wmTimer, _timerId, _tickCount) {
-    _id := WinGetActive()
-    if (_id = _winId)
-        return _winId
-
-    _newId := SetForegroundWindow(_winId)
-    if (_newId = _winId)
-        DllCall("KillTimer", "Ptr", _winId, "Ptr", _timerId)
-
-    return _newId
+    ; Cancel the popup instead of taking focus back from the user's next click.
+    global ContextPopupActive
+    if (ContextPopupActive && WinGetActive() != _winId)
+        DllCall("EndMenu")
 }
 
 AddMenuRecentFolders() {

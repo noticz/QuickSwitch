@@ -2,6 +2,9 @@
 
 ## 1.9.23 Improved — 2026-12-22 update
 
+- Fixed repeated menu popups in Open and Save As dialogs, including Photoshop. With **Always** off, clicking inside the dialog or closing one of its prompts leaves the menu dismissed. Switching to another window and returning shows the menu once if your settings allow it.
+- Fixed a menu timer that could pull focus away from the window you clicked. QuickSwitch now dismisses the popup when another window takes focus and safely handles delayed timer messages.
+- Limited automatic folder switching to the first activation of each dialog so returning to it preserves the folder you chose.
 - Restored the frame around all five Settings tabs and visible borders on text fields, numeric inputs, font selectors, and hotkey controls.
 - Widened the numeric fields and adjusted the Auto Switch dropdown so values are easier to read while keeping the Settings window compact.
 
