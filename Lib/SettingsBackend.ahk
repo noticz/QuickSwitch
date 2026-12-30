@@ -1,22 +1,27 @@
-﻿; These functions are responsible for the GUI Settings functionality and its Controls
+; These functions are responsible for the GUI Settings functionality and its Controls
 ; Also contains additional out-of-category functions needed for the app
 
 ResetSettings() {
+    global
+    
     ; Show "Nuke" button once after pressing "Reset" button
     if (A_GuiControl = "ResetButton")
-        global NukeSettings := true
-    
-    ; Roll back values and show them in settings
-    Gui, Destroy
-    InitControlsColorsHandlers(false)
+        NukeSettings := true
 
-    SetDefaultValues()
+    GuiEscape()
+
+    SetDefaultLastValues()
+    RestoreGlobalValues()
+    
+    ; Force default value from system
+    DarkTheme := IsDarkTheme()
     WriteValues()
 
     InitAutoStartup()
     SetMenuDarkTheme()
     InitTrayMenu()
     InitMenuFont()
+    
     ShowSettings()
 }
 
@@ -30,12 +35,8 @@ SaveSettings() {
     Gui, Submit
     InitControlsColorsHandlers(false)
     DeleteSections()
-    
     WriteValues()
-    ReadValues()
-    RefreshRecentFolderCache()
-    DeleteMenu()
-    
+
     if ShowFavorites
         GetFavoritePaths(FavoritePaths, FavoritesDir)
 
@@ -43,21 +44,10 @@ SaveSettings() {
     SetMenuDarkTheme()
     InitTrayMenu()
     InitMenuFont()
+    
+    SnapshotGlobalValues()
+    IsMenuUpdateForced := true
 }
-
-;@Ahk2Exe-IgnoreBegin
-RestartApp() {
-    global RestartWhere, ShowUiAfterRestart
-
-    if ShowUiAfterRestart
-        SaveSettings()
-
-    if !RestartWhere
-        Reload
-    if WinActive(RestartWhere)
-        Reload
-}
-;@Ahk2Exe-IgnoreEnd
 
 GuiEscape() {
     Gui, Destroy
@@ -67,25 +57,24 @@ GuiEscape() {
 NukeSettings() {
     global
 
-    DeleteFile(INI, "configuration")
+    DeleteFile(App.Config, "configuration")
     ResetSettings()
 }
 
-;─────────────────────────────────────────────────────────────────────────────
-;
 DeleteFile(ByRef path, _title := "config") {
-;─────────────────────────────────────────────────────────────────────────────
-    if MsgWarn("Do you want to delete the " _title "?`n" path) {
-        try FileRecycle, % path
+    if !MsgWarn("Do you want to delete the " _title "?`n" path)
+        return
+    
+    try {
+        FileRecycle, % path
         LogInfo(_title " has been placed in the Recycle Bin")
+    } catch _ex {
+        LogError("Unable to delete " _title ": " _ex.message
+             , , GetFileError(path, A_LastError, true))
     }
 }
 
-;─────────────────────────────────────────────────────────────────────────────
-;
 DeleteSections() {
-;─────────────────────────────────────────────────────────────────────────────
-    ; Deletes sections from INI
     global
 
     if (DeleteFavorites
@@ -117,15 +106,53 @@ DeleteSections() {
     }
 }
 
+Restart(_text := "", _asAdmin := false) {
+    if _text {
+        MsgBox, 262144,, % _text
+    }
+    
+    if !_asAdmin {
+        ; https://www.autohotkey.com/boards/viewtopic.php?p=45996#p45996
+        ComObjCreate("Shell.Application")
+            .Windows.FindWindowSW(0, 0, 8, 0, 1)
+            .Document.Application
+            .ShellExecute(Chr(34) A_ScriptFullPath Chr(34))
+            
+        ExitApp
+    }
+    
+    if A_IsCompiled {
+        Run, % "*RunAs " . Chr(34) . A_ScriptFullPath . Chr(34)
+    } else {
+        Run, % "*RunAs " . Chr(34) . A_AhkPath . Chr(34) . " " . Chr(34) . A_ScriptFullPath . Chr(34)
+    }    
+    
+    ExitApp
+}
+
+;@Ahk2Exe-IgnoreBegin
+RestartApp() {
+    global RestartWhere, ShowUiAfterRestart
+
+    if ShowUiAfterRestart
+        SaveSettings()
+
+    if !RestartWhere
+        Reload
+    if WinActive(RestartWhere)
+        Reload
+}
+;@Ahk2Exe-IgnoreEnd
+
 InitAutoStartup() {
-    global Last, AutoStartup, ScriptName
+    global Last, App, AutoStartup
 
     if (Last.AutoStartup = AutoStartup) {
         return
     }
 
     try {
-        _link := A_Startup "\" ScriptName ".lnk"
+        _link := A_Startup "\" App.Name ".lnk"
 
         if AutoStartup {
             FileCreateShortcut, % A_ScriptFullPath, % _link, % A_ScriptDir
@@ -139,13 +166,70 @@ InitAutoStartup() {
     }
 }
 
-ToggleMenuPlacement() {
-    GuiControlGet, _side,, MenuDockSide
-    for _, _control in ["OffsetCaption", "OffsetLabelX", "OffsetEditX", "MenuOffsetX"
-                      , "OffsetLabelY", "OffsetEditY", "MenuOffsetY"]
-        GuiControl, % "Show" (_side = 1), % _control
-    for _, _control in ["FollowCaption", "MenuFollowMode"]
-        GuiControl, % "Show" (_side != 1), % _control
+CloseOtherInstances(_timeoutSec := 3) {
+    global App
+    
+    try {
+        _DetectHiddenWindows := A_DetectHiddenWindows
+        _TitleMatchMode      := A_TitleMatchMode
+        _TitleMatchModeSpeed := A_TitleMatchModeSpeed
+        
+        DetectHiddenWindows % "On"
+        SetTitleMatchMode   % "Fast"
+        SetTitleMatchMode   % "RegEx"
+        
+        _windows := []
+        WinGet, _winIdList, % "list", % "U)\b" App.Name "[\w\.\-]*\.(exe|ahk)\b ahk_class AutoHotkey"
+        Loop, % _winIdList {
+            _winId := _winIdList%A_Index%
+            if (_winId != A_ScriptHwnd)
+                _windows.Push(_winId)
+        }
+        
+        if !_windows.Length()
+            return false
+        
+        MsgBox, % (3 + 48 + 262144),, % "
+        (LTrim
+        Close other " App.Name " instances to avoid conflicts?`n        
+        Cancel = close current instance.
+        )"
+        IfMsgBox, % "no"
+            return false
+        IfMsgBox, % "cancel"
+            ExitApp
+        
+        for _, _winId in _windows {
+            WinClose % "ahk_id " _winId
+            WinWaitClose % "ahk_id " _winId,, % _timeoutSec
+            if !ErrorLevel
+                continue
+                
+            _processId := GetProcessId(_winId)
+            Process, % "close", % _processId
+            ; Process, % "WaitClose", % _processId, % _timeoutSec
+        }
+        return _windows.Length()
+    } catch _ex {
+        MsgError(_ex.What " - " _ex.Message)        
+        return false
+    } finally {
+        DetectHiddenWindows % _DetectHiddenWindows
+        SetTitleMatchMode   % _TitleMatchMode
+        SetTitleMatchMode   % _TitleMatchModeSpeed
+    }
+}
+
+CloseMsgBoxes() {
+    global App
+    try {
+        _TitleMatchMode := A_TitleMatchMode
+        SetTitleMatchMode % "RegEx"
+        if WinActive("U)\b" App.Name "[\w\.\-]*\.(exe|ahk)\b ahk_class #32770")
+            SendEvent % "{Enter}"
+    } finally {
+        SetTitleMatchMode % _TitleMatchMode  
+    }
 }
 
 ToggleShowAlways() {

@@ -1,4 +1,4 @@
-﻿/*
+/*
     Entering hotkey and the choice of one mouse button consists of two parts:
     - Hotkey control (next, we will call it Key input mode)
     - Several mouse buttons choice controls (next, we will call them Mouse input mode).
@@ -24,7 +24,7 @@ InitKeybdMode(_type := "Main", _toggle := true) {
 
     if _toggle {
         GuiControl,, % _type "MousePlaceholder", % ""   ; Reset global mouse
-        try GuiControl, % "Focus", % _type "Key"            ; Focus hotkey control
+        GuiControl, % "Focus", % _type "Key"            ; Focus hotkey control
     }
 }
 
@@ -103,12 +103,21 @@ ToggleEnforceMouse(_control := 0) {
     GuiControl,, % "EnforceMouseButton", % (toggle ? "keybd" : "mouse")
 
     ; Hide control below to select mouse key from listbox
+    GuiControl, % "Hide" toggle, % "MainIcon"
 ;@Ahk2Exe-IgnoreBegin
     GuiControl, % "Hide" toggle, % "RestartKey"
     GuiControl, % "Hide" toggle, % "RestartMousePlaceholder"
 ;@Ahk2Exe-IgnoreEnd
-    GuiControl, % "Hide" toggle, % "MainIcon"
-
+/*@Ahk2Exe-Keep
+    try GuiControlGet, _keepId, % "hwnd", % "KeepLargeErrorsLog"
+    try GuiControlGet, _lboxId, % "hwnd", % "EnforceMouseListbox"
+    
+    try GuiControl, % "Disable" toggle, % _keepId
+    if toggle
+        try WinMoveBottom(_lboxId, _keepId)
+    else
+        try WinMoveBottom(_keepId, _lboxId)
+*/
     if !toggle
         return InitKeybdMode("Enforce")
 

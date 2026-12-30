@@ -139,3 +139,65 @@ ValidSpecificRecentFolders(candidates, limit) {
     return output
 }
 
+
+
+AddMenuRecentFolders() {
+    global MenuStack, NumberOfRecents, ShortPath, ShowRecents, PathLimit
+    _limit := Min(NumberOfRecents, PathLimit - MenuStack.Length())
+    if (!ShowRecents || _limit <= 0)
+        return false
+    try _folders := GetRecentFilePaths(MenuStack, _limit)
+    catch
+        return false
+    if !_folders.Length()
+        return false
+    Menu, ContextMenu, Add
+    AddMenuTitle("Recent folders")
+    _offset := DllCall("GetMenuItemCount", "Ptr", MenuGetHandle("ContextMenu"))
+    _rows := []
+    _callback := Func("SelectPath").Bind(_rows, _offset)
+    for _index, _path in _folders {
+        _rows.Push([_path, "Explorer"])
+        _title := UniqueMenuPathLabel(StrReplace(ShortPath ? GetShortPath(_path) : _path, "&", "&&"), _path)
+        Menu, ContextMenu, Insert,, % _title, % _callback
+        AddMenuIcon((_offset + _index) . "&", "Explorer")
+    }
+    return true
+}
+
+; Distinct folders can share a shortened label. Preserve a visible distinction.
+UniqueMenuPathLabel(title, path) {
+    global MenuPathLabels, DirNameLength, ShortNameIndicator
+    if !IsObject(MenuPathLabels)
+        MenuPathLabels := {}
+    candidate := title
+    if MenuPathLabels.HasKey(LTrim(candidate, "&")) {
+        trimmed := RTrim(path, "\")
+        SplitPath, trimmed, leaf
+        if (StrLen(leaf) > DirNameLength)
+            leaf := SubStr(leaf, 1, DirNameLength) . ShortNameIndicator
+        candidate := title . " [" . StrReplace(leaf, "&", "&&") . "]"
+    }
+    base := candidate
+    number := 2
+    while MenuPathLabels.HasKey(LTrim(candidate, "&")) {
+        candidate := base . " [" . number . "]"
+        number++
+    }
+    MenuPathLabels[LTrim(candidate, "&")] := true
+    return candidate
+}
+
+TogglePathPin(_path) {
+    global PinnedPaths
+    _key := RecentFolderKey(_path), _found := false
+    for _pinIndex, _entry in PinnedPaths {
+        if (RecentFolderKey(_entry[1]) = _key) {
+            PinnedPaths.RemoveAt(_pinIndex)
+            _found := true
+            break
+        }
+    }
+    if !_found
+        PinnedPaths.InsertAt(1, [_path, "Pin"])
+}

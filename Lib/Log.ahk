@@ -1,17 +1,14 @@
-﻿/*
-LIBRARY MUST BE IMPORTED FIRST!
-
+/*
 Contains functions for displaying and dumping errors, tracing application execution.
 Any user notification functions should be placed here.
 All unexpected exceptions should passed to `LogException()` in the `catch {}` block.
-All expected exceptions should be passed to `LogError()` with a short friendly message, brief reason and technical details.
-
-"ErrorsLog" param must be a path to a write-accessible file (with any extension).
- */
+All expected exceptions should be passed to `LogError()` with a short friendly message, 
+brief reason and technical details.
+*/
 
 MsgWarn(_text) {
-    ; Yes/No, Warn icon, default is "No", always on top without title bar
-    MsgBox, % (4 + 48 + 256 + 262144),, % _text
+    ; Yes/No, Warn icon, always on top without title bar
+    MsgBox, % (4 + 48 + 262144),, % _text
     IfMsgBox, % "yes"
         return true
 
@@ -27,9 +24,9 @@ MsgError(_text) {
 }
 
 Terminate(_text := "", _openIssues := true) {
-    global ScriptName
+    global App
 
-    _msg := Trim(_text "`n" ScriptName " will be terminated.")
+    _msg := Trim(_text "`n" App.Name " will be terminated.")
     if _openIssues {
         _msg .= "`n`nDo you want to report about it?"
         MsgBox, % (4 + 16 + 262144),, % _msg
@@ -38,7 +35,7 @@ Terminate(_text := "", _openIssues := true) {
     } else {
         MsgBox, % (16 + 262144),, % _msg
     }
- 
+
     ExitApp
 }
 
@@ -55,9 +52,11 @@ LogDebug(_text := ">") {
     return LogException(Exception(_text), 2, true)
 }
 
+App.Version := ""
+
 LogException(_ex, _offset := 1, _silent := false) {
     ; Accepts Exception / any custom object with similar attributes
-    global ErrorsLog, ErrorsCount, ScriptName
+    global ErrorsCount, App, WriteToLog
 
     ; Generate call stack
     _stack := ""
@@ -75,7 +74,7 @@ LogException(_ex, _offset := 1, _silent := false) {
     ; Log
     _what := _ex.what
     _msg  := _ex.message
-    
+
     if !_what {
         _what  := "??"
         _stack := Trim(_stack, " >")
@@ -86,11 +85,16 @@ LogException(_ex, _offset := 1, _silent := false) {
 
     FormatTime, _date,, % "dd.MM HH:mm:ss"
     _text  := _date "    [" _stack _what "]    " _msg "    " _ex.extra "`n"
-    _title := ScriptName ": " _what " error"
-
-    try {
-        FileAppend, % _text, % ErrorsLog
-    } catch {
+    _title := App.Name ": " _what " error"
+    
+    _isSaved := false    
+    if WriteToLog {
+        try {
+            FileAppend, % _text, % App.Log
+            _isSaved := true
+        }
+    }    
+    if !_isSaved {
         MsgBox, % (16 + 262144), % _title, % _text
         _silent := true
     }
@@ -103,30 +107,43 @@ LogException(_ex, _offset := 1, _silent := false) {
 }
 
 LogInfo(_msg, _silent := false) {
-    global ErrorsLog, ScriptName
+    global App, WriteToLog
 
     FormatTime, _date,, % "dd.MM HH:mm:ss"
     _text  := _date "    " _msg "`n"
-    _title := ScriptName " log"
-
-    try {
-        FileAppend, % _text, % ErrorsLog
-    } catch {
+    _title := App.Name " log"
+    
+    _isSaved := false    
+    if WriteToLog {
+        try {
+            FileAppend, % _text, % App.Log
+            _isSaved := true
+        } 
+    }
+    if !_isSaved {
         MsgBox, % (64 + 262144), % _title, % _text
         _silent := true
     }
 
     if !_silent {
         ; ToolTip % _msg
-        TrayTip, % _title, % _text
+        TrayTip, % _title, % _msg
     }
 
     return ""
 }
 
-LogHeader() {
-    ; Header with information about OS and script
-    global ErrorsLog, ScriptRepo, IssueTracker
+
+_LogInfo(_msg) {
+    global App
+    
+    FormatTime, _date,, % "dd.MM HH:mm:ss"
+    FileAppend, % _date "    " _msg "`n", % App.Log
+}
+
+_LogHeader() {
+    ; Header with information about OS and application
+    global App, AppSource, AppIssueTracker
     NT_VERSION  := "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 
     _name    := A_OSType
@@ -147,51 +164,45 @@ LogHeader() {
 
     FileAppend, % "
     (LTrim
-    Report about error: " IssueTracker "
+    Report about error: " AppIssueTracker "
     AHK " A_AhkVersion "
     " _name " " _version " | " _build " " _bitness " " _lang "
-    )", % ErrorsLog
+    )", % App.Log
 }
 
-LogVersion(_enforce := false) {
-    global INI, ErrorsLog, ScriptVersion
+_LogVersion(_enforce := false) {
+    global App
 
-    _version := A_ScriptName " x" (A_PtrSize * 8) " v" ScriptVersion
-    _lastVersion := ""
-
-    if IsFile(INI) {
-        _lastVersion := ReadValue("Version", "App", A_Space)
-        try WriteValue("Version", _version, "App")
+    _version := A_ScriptName " x" (A_PtrSize * 8) " v" App.Build
+    if (_enforce 
+    || !App.HasKey("Version") 
+    || _version != App.Version) {
+        FileAppend, % "`n`n" _version "`n`n", % App.Log
     }
-
-    if (_enforce || _lastVersion != _version) {
-        FileAppend, % "`n`n" _version "`n`n", % ErrorsLog
-    }
+    App.Version := _version
 }
 
-KeepLargeErrorsLog := ReadValue("KeepLargeErrorsLog", "App", false)
+_ClearLog(_maxSizeKb := 7, _enforce := false) {
+    global App, KeepLargeErrorsLog
 
-ClearLog(_maxSizeKb := 7, _enforce := false) {
-    global ErrorsLog, KeepLargeErrorsLog
-    
     _size := 0
     if !_enforce {
-        try FileGetSize, _size, % ErrorsLog, K
+        try FileGetSize, _size, % App.Log, K
         if (_size < _maxSizeKb)
             return ""
-            
+
         if KeepLargeErrorsLog
             return ""
     }
 
     _date := ""
     try {
-        FileGetTime, _date, % ErrorsLog, M
+        FileGetTime, _date, % App.Log, M
         FormatTime, _date, % _date, % "dd.MM HH:mm:ss"
     }
 
-    try FileRecycle, % ErrorsLog ".bak"
-    try FileMove, % ErrorsLog, % ErrorsLog ".bak", 1
+    try FileRecycle, % App.Log ".bak"
+    try FileMove, % App.Log, % App.Log ".bak", 1
     catch
         return ""
 
@@ -201,35 +212,38 @@ ClearLog(_maxSizeKb := 7, _enforce := false) {
 }
 
 InitLog() {
-    global INI, ErrorsLog
+    global App
 
     try {
         ; Clear the log
         _logClearedMsg := ""
-        if IsFile(ErrorsLog)
-            _logClearedMsg := ClearLog()
+        if IsFile(App.Log)
+            _logClearedMsg := _ClearLog()
 
         ; Create log after cleanup / first launch
-        if !IsFile(ErrorsLog) {
-            LogHeader()
-            LogVersion(true)
+        if !IsFile(App.Log) {
+            _LogHeader()
+            _LogVersion(true)
         } else {
-            LogVersion(false)
+            _LogVersion(false)
         }
 
         if _logClearedMsg
-            LogInfo(_logClearedMsg, "NoTrayTip")
+            _LogInfo(_logClearedMsg)
+        
+        return true
     } catch _ex {
         MsgWarn("Unable to initialize the log!`n`n" _ex.what " " _ex.message " " _ex.extra)
     }
+    return false
 }
 
 InitWelcomeMessage() {
     ; Displays welcome notification if no errors occured
-    global IsNewUser, ErrorsLog, ErrorsCount, ScriptName
+    global App, ErrorsCount, FavoritesDir
     static REG_PATH := "HKEY_CURRENT_USER\Software\QuickSwitch"
 
-    if !IsNewUser {
+    if !App.IsNewUser {
         return true
     }
     if (ErrorsCount >= 1) {
@@ -241,14 +255,21 @@ InitWelcomeMessage() {
     if _key
         return true
 
+    try if FavoritesDir {
+        ; Favorites tutorial
+        FileCreateShortcut, % FavoritesDir, % FavoritesDir "\1_Create links here.lnk",,,            % "1_Create links in ""%FavoritesDir%""",            % A_WinDir "\System32\shell32.dll",, 123
+        FileCreateShortcut, % A_Temp,       % FavoritesDir "\2_Change their icons.lnk",,,           % "2_Change icons to distinguish them",              % A_WinDir "\System32\shell32.dll",, 128
+        FileCreateShortcut, % A_AppData,    % FavoritesDir "\3_Edit comments (descriptions).lnk",,, % "3_Edit comments (descriptions) to see the names", % A_WinDir "\System32\shell32.dll",, 134
+    }
+
     try {
-        TrayTip, % ScriptName " installed successfully", % "
+        TrayTip, % App.Name " installed successfully", % "
         (LTrim Join`s
         Open any file dialog (e.g. open notepad.exe and press Ctrl+Shift+S).`n`n
         Press Ctrl+Q to open the Menu.
         )", 100
 
-        IsNewUser := false
+        App.IsNewUser := false
         try RegWrite, % "REG_DWORD", % REG_PATH, % "SuppressWelcomeMessage", 1
         return true
     }
@@ -258,7 +279,7 @@ InitWelcomeMessage() {
 ;@Ahk2Exe-IgnoreBegin
 Timer(R := 0) {
     /*
-    Measure script performance
+    Measure code performance
     Start: Timer(1).
     Save:  Timer(0)
     */
@@ -308,7 +329,7 @@ GetErrorMessage(_code := "") {
 
 GetFileError(_filePath, _errorCode := "", _isWrite := false) {
     ; Collects debug information about the file.
-    
+
     if (_errorCode && _errorCode != 183) {
         _extra := GetErrorMessage(_errorCode) . "`n"
     } else {
@@ -324,7 +345,7 @@ GetFileError(_filePath, _errorCode := "", _isWrite := false) {
         try FileGetAttrib, _attr, % _filePath
         if (_isWrite && InStr(_attr, "R"))
             _extra .= "File is read-only`n"
-        
+
         _file := FileOpen(_filePath, "r")
 
         if !IsObject(_file) {
@@ -334,7 +355,7 @@ GetFileError(_filePath, _errorCode := "", _isWrite := false) {
                            , _file.encoding, _file.length >> 10)
         }
         _file.Close()
-        
+
         if _attr
             _extra .= " attributes: " _attr
     }

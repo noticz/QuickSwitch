@@ -1,4 +1,4 @@
-﻿/*
+/*
 Contains getters whose names correspond to classes of known file managers.
 All functions add options to the array by reference. See implementation and documentation in Lib\MenuFrontend.ahk
 "winId" param must be existing window uniq ID (window handle / HWND)
@@ -10,29 +10,27 @@ GroupAdd, ManagerClasses, ahk_class ThunderRT6FormDC
 GroupAdd, ManagerClasses, ahk_class dopus.lister
 
 CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
-    ; Analyzes the attributes of the Explorer COM object. 
-    ; Searches for active tab using Explorer window title. 
+    ; Analyzes the attributes of the Explorer COM object.
+    ; Searches for active tab using Explorer window title.
     ; Returns number of added paths
     _title := WinGetTitle(winId)
-    _activePath := ""    
+    _activePath := ""
     _length := paths.length()
 
     try {
         _shellApp := 0
         _shellApp := ComObjCreate("Shell.Application")
-        
+
         for _win in _shellApp.windows {
             try {
-                _handle := _win.hwnd
-                if (winId != _handle)
+                if (winId != _win.hwnd)
                     continue
                 _url := _win.locationURL
                 _name := _win.locationName
-            } catch _ex {
-                ; A disconnected entry must not interrupt other Explorer tabs.
+            } catch {
                 continue
             }
-            
+
             ; Get current path.
             ; System paths (e.g. This PC) have an empty `locationURL` property and we must skip them.
             ; Some virtual folders (e.g. This PC on some systems) instead have a non-empty
@@ -44,9 +42,9 @@ CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly
             if _url {
                 try _path := [_win.document.folder.self.path, "Explorer"]
             }
-            
-            ; Get active tab           
-            if (!_activePath && (_title == _name)) {
+
+            ; Get active tab
+            if (!_activePath && _name != "" && (_title = _name || InStr(_title, _name " ") = 1)) {
                 if _activeTabOnly {
                     if _path {
                         paths.push(_path)
@@ -54,11 +52,11 @@ CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly
                     }
                     return 0
                 }
-                
+
                 _activePath := _path
                 continue
             }
-            
+
             if (!_activeTabOnly && _path) {
                 paths.push(_path)
             }
@@ -67,7 +65,7 @@ CabinetWClass(ByRef winId, ByRef paths, _activePaneOnly := false, _activeTabOnly
         if _shellApp
             ObjRelease(_shellApp)
     }
-    
+
     if _activePath
         paths.insertAt(_length + 1, _activePath)
 

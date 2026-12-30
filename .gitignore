@@ -2,22 +2,15 @@
 *.log
 *.ini
 *.csv
-*.lnk
-/old*/
-/reserv*/
-/Releas*/
-/AHK-Studio Backup/
-**/ErrorFixBackup-*/
-/work/
-/outputs/
-source.ahk
-Validate.ahk
-*Check.ahk
-*-result.txt
-*-notes.txt
-
 *.bak
+/Releas*/
 /Favorites/
 /Utilities/Contributors.ps1
 /Utilities/Share.ps1
 /Tests/Temp
+*.lnk
+*.bak
+/AHK-Studio Backup/
+**/ErrorFixBackup-*/
+/work/
+/outputs/

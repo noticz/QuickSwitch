@@ -1,4 +1,4 @@
-﻿; These functions are responsible for the Context Menu functionality and its Options
+; These functions are responsible for the Context Menu functionality and its Options
 
 Dummy() {
     return
@@ -6,17 +6,23 @@ Dummy() {
 
 SwitchPath(ByRef path, _fromMenu := "") {
     global
-
+    
+    static selectPathAttempts := 3
     local _ex, _processId, _activeId, _log := "", _windowsIds := ""
     
-    loop % SelectPathAttempts {
+    if (ClearClassicSelection && SendEnter)
+        try PrepareClassicSelection(EditId)
+
+    loop % selectPathAttempts {
         try {
-            if FillDialog(EditId, path, SendEnter)
+            if FillDialog(EditId, path, SendEnter) {
+                FolderSwitchCount++
                 return true
+            }
         } catch _ex {
             ; See CreateMenu()
             _activeId := WinGetActive()
-            _windowsIds := "script: " Abs(A_ScriptHwnd) ", dialog: " Abs(DialogId) ", active: " Abs(_activeId)
+            _windowsIds := "app: " Abs(A_ScriptHwnd) ", dialog: " Abs(DialogId) ", active: " Abs(_activeId)
                          . "`nedit field: " Abs(EditId) ", SendEnter: " SendEnter
             
             if (_activeId != A_ScriptHwnd) {
@@ -26,7 +32,7 @@ SwitchPath(ByRef path, _fromMenu := "") {
                               , _log, true)
             }
         
-            if (A_Index = SelectPathAttempts)
+            if (A_Index = selectPathAttempts)
                 _log := _ex.what " " _ex.message " " _ex.extra "`n" _windowsIds
         }
     }
@@ -51,17 +57,7 @@ SelectPath(ByRef paths, _offset := 0, _fromMenu := "", _pos := 1) {
     
     if (ShowPinned && (GetKeyState(PinKey) || MenuPanelPin)) {
         MenuPanelPin := false
-        local _key := RecentFolderKey(paths[_pos][1]), _pinIndex, _entry, _found := false
-        for _pinIndex, _entry in PinnedPaths {
-            if (RecentFolderKey(_entry[1]) = _key) {
-                PinnedPaths.RemoveAt(_pinIndex)
-                _found := true
-                break
-            }
-        }
-        if !_found
-            PinnedPaths.InsertAt(1, [paths[_pos][1], "Pin"])
-
+        TogglePathPin(paths[_pos][1])
         CreateMenu()
         return ShowMenu()
     }
@@ -98,7 +94,7 @@ SendPath(_path) {
             Run, %  """" _dir "\dopusrt.exe"" /acmd go " _path
         case "TTOTAL_CMD":
             Run, % _exe " /O /S /L=" _path
-        case "Progman", "Shell_TrayWnd", "":
+        case "Progman", "WorkerW", "Shell_TrayWnd", "TopLevelWindowForOverflowXamlIsland", "":
             ; Taskbar, tray, desktop, etc.
             ; Run in default file manager
             Run, % _path
@@ -111,7 +107,7 @@ IsMenuReady() {
     global
     return ShowAlways && DialogAction != -1
         || ShowNoSwitch && DialogAction = 0
-        || ShowAfterSettings && FromSettings
+        || ShowAfterSettings && IsFromSettings
 }
 
 ToggleAutoSwitch() {
@@ -153,4 +149,13 @@ ToggleBlackList() {
         ShowMenu()
     else
         SetForegroundWindow(DialogId)
+}
+
+UpdateMenu() {
+    global 
+    
+    IsMenuUpdateForced := true
+    GetPaths()
+    CreateMenu()
+    ShowMenu()
 }

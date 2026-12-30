@@ -1,12 +1,13 @@
-﻿ScriptName    := "QuickSwitch"
+App := {}
+App.Name  := "QuickSwitch"
 ;@Ahk2Exe-SetProductName %A_PriorLine~.*"(.*)"~$1%
-ScriptVersion := "1.9.23"
+App.Build := "1.10"
 ;@Ahk2Exe-SetVersion %A_PriorLine~.*"(.*)"~$1%
 ;@Ahk2Exe-Set IsPreRelease, 1
-ScriptRepo    := "https://github.com/noticz/QuickSwitch"
-IssueTracker  := "https://github.com/noticz/QuickSwitch/issues/new?template=bug-report.yaml"
-ScriptDescription := "Quickly Switch to the folder from any file manager v" ScriptVersion
-;@Ahk2Exe-SetDescription %A_PriorLine~.*"(.*)v" ScriptVersion~$1%
+AppSource       := "https://github.com/noticz/QuickSwitch"
+AppIssueTracker := "https://github.com/noticz/QuickSwitch/issues/new?template=bug-report.yaml"
+AppDescription  := "Quickly Switch to the folder from any file manager v" App.Build
+;@Ahk2Exe-SetDescription %A_PriorLine~.*"(.*)v" App.Build~$1%
 ;@Ahk2Exe-SetMainIcon Icons\QuickSwitch.ico
 ;@Ahk2Exe-SetCopyright Rafaello
 ;@Ahk2Exe-SetCompanyName ToYu studio
@@ -28,9 +29,20 @@ CoordMode, % "Menu", % "Screen"
 CoordMode, % "Mouse", % "Screen"
 FileEncoding, % "UTF-8"
 
-INI         := ScriptName ".ini"     ; see Lib\Values.ahk for details about .ini
-ErrorsLog   := "Errors.log"          ; file for error dumps and tracing
-ErrorsCount := 0                     ; track how many errors occurred in a short period of time
+App.Config     := App.Name ".ini"  ; see Lib\Values.ahk for details about config
+App.Log        := "Errors.log"     ; file for error dumps and tracing
+App.WriteToLog := true
+WriteToLog     := false            ; do not write to the file until metadata about the app is written
+ErrorsCount    := 0                ; track how many errors occurred in a short period of time
+IsDialogClosed := true             ; file dialog is active or (was) closed
+DialogProcess  := "Dummy"          ; owner of the file dialog
+DialogId       := 0                ; owner handle (window id)
+DialogAction   := 0                ; option tied to specific file dialog
+EditId         := 0                ; handle (control id) of the "Edit" control in the dialog
+PrevDialogId   := 0
+PrevDialogProcess := ""
+
+Last := {}
 
 PinnedPaths    := []
 FavoritePaths  := []
@@ -43,6 +55,7 @@ ClipboardPaths := []
 #Include <Tray>
 #Include <Values>
 
+#Include <Process>
 #Include <Elevated>
 #Include <Windows>
 
@@ -60,43 +73,52 @@ ClipboardPaths := []
 
 #Include <SettingsFrontend>
 #Include <MenuFrontend>
-#Include <MenuFollow>
-#Include <RecentFolders>
+#Include <Improved>
 
-InitLog()
-SetDefaultValues()
+CloseOtherInstances()
+SetDefaultLastValues()
+RestoreGlobalValues()
 
-if IsFile(INI) {
+; Force DarkTheme (if needed)
+DarkTheme := IsDarkTheme()
+
+if IsFile(App.Config) {
     ReadValues()
-    ReadDialogs()
-    ReadPinnedPaths(PinnedPaths)
-    Last.AutoStartup  := AutoStartup
+    Last.AutoStartup  := AutoStartup  ; ignore AutoStartup
 } else {
-    IsNewUser := true
-    Last.AutoStartup  := false
-    Last.MenuFont     := MenuFont
-    Last.MenuFontSize := MenuFontSize
+    App.IsNewUser     := true
+    Last.AutoStartup  := false  ; force AutoStartup
     WriteValues()
 }
 
+if (!App.SysMenuFont || !App.SysMenuFontSize) {
+    ; Read system values
+    GetMenuFont(MenuFont, MenuFontSize)
+    Last.MenuFont     := App.SysMenuFont     := MenuFont
+    Last.MenuFontSize := App.SysMenuFontSize := MenuFontSize
+}
+
+WriteToLog := App.WriteToLog && InitLog()
 InitTrayMenu()
+
 ValidateTrayIcon("MainIcon", MainIcon)
 ValidateKey("PinKey",      PinKey,      "",   "Off",  "Dummy")
 ValidateKey("MainKey",     MainKey,     "",   "Off",  "ShowMenu")
 ValidateKey("EnforceKey",  EnforceKey,  "$",  "On",   "EnforceShowMenu")
 
+; Execution depends on global variables above
 InitAutoStartup()
 SetMenuDarkTheme()
 InitWelcomeMessage()
-RefreshRecentFolderCache()
-if (ShowRecents && NumberOfRecents > 0)
-    GetRecentFilePaths([], NumberOfRecents)
+if (ShowRecents && NumberOfRecents > 0) {
+    try {
+        RefreshRecentFolderCache()
+        GetRecentFilePaths([], NumberOfRecents)
+    }
+}
 
 OnClipboardChange("GetClipboardPaths", ShowClipboard)
-if ShowFavorites
-    GetFavoritePaths(FavoritePaths, FavoritesDir)
-
-OnExit("OnExitCleanup")
+OnExit("OnExitWrite")
 
 ;@Ahk2Exe-IgnoreBegin
 ValidateKey("RestartKey",  RestartKey,  "~",  "On",   "RestartApp")
@@ -106,8 +128,8 @@ if ShowAfterRestart
     EnforceShowMenu()
 ;@Ahk2Exe-IgnoreEnd
 
-; A dialog can regain focus many times while its controls or child windows are in use.
-HandledDialogs := {}
+SnapshotGlobalValues()
+
 ; EVENT_SYSTEM_FOREGROUND, skipping QuickSwitch's own menus and settings.
 FocusCallback := RegisterCallback("TrackDialogFocus", "", 7)
 FocusHook := DllCall("SetWinEventHook", "UInt", 3, "UInt", 3, "Ptr", 0
@@ -117,25 +139,23 @@ Loop {
     WinWaitActive, % "ahk_class #32770"
 
     try {
-        ; Menu hotkeys can change DialogId while the watcher is suspended.
         WatchedDialog := WinActive("ahk_class #32770")
         if !WatchedDialog
             continue
         DialogId := WatchedDialog
 
-        if FromSettings {
+        if IsFromSettings {
             GuiEscape()
         }
 
-        SendEnter := Last.SendEnter
-        if (IsDialogClosed || DialogId != Last.DialogId) {
+        if (IsDialogClosed || DialogId != PrevDialogId || !IsWindow(EditId)) {
+            SendEnter := Last.SendEnter
             if !WaitForFileControls(WatchedDialog, EditId, SendEnter) {
                 WinWaitNotActive, % "ahk_id " WatchedDialog,, 0.5
                 continue
             }
 
-            RefreshRecentFolderCache()
-            DialogProcess := GetProcessName(GetProcessId(WatchedDialog), true)
+            DialogProcess := GetWinProcess(DialogId, true)
             DialogTitle   := WinGetTitle(DialogId)
             FingerPrint   := DialogProcess "___" DialogTitle
 
@@ -154,31 +174,14 @@ Loop {
                 DialogAction := AutoSwitch
             }
         }
-
+        
         ; Get paths for Menu sections
-        if (ShowFavorites || ShowRecents)
-            GetFavoritePaths(FavoritePaths, FavoritesDir)
-
-        if (ShowManagers || ShowRecents) {
-            ; Disable clipboard analysis while file managers transfer data through it
-            OnClipboardChange("GetClipboardPaths", false)
-            GetPaths(ManagersPaths := []
-                   , ListerIndex,    ShowAllDesktops
-                   , ActivePaneOnly, ActiveTabOnly, ShowLockedTabs)
-        }
-
-        OnClipboardChange("GetClipboardPaths", ShowClipboard)
-
-        ; Force menu re-creation on first hotkey press
-        DeleteMenu()
+        GetPaths()
+        IsMenuUpdateForced := true
 
         if (DialogId != WatchedDialog || !WinActive("ahk_id " WatchedDialog))
             continue
-        for PreviousDialog in HandledDialogs {
-            if !IsWindow(PreviousDialog)
-                HandledDialogs.Delete(PreviousDialog)
-        }
-        FirstActivation := !HandledDialogs.HasKey(WatchedDialog)
+        FirstActivation := FirstDialogActivation(WatchedDialog)
         if (FirstActivation && DialogAction = 1) {
             ; Perform AutoSwitch after preparation
             if (AutoSwitchTarget = "MenuStack")
@@ -212,9 +215,9 @@ Loop {
         ValidateKey("MainKey", MainKey,, "On")
 
         ArmPopupFollow()
-        OpenPopup := (FirstActivation || ReturnedToDialog || ShowAlways || FromSettings && ShowAfterSettings)
+        OpenPopup := (FirstActivation || ReturnedToDialog || ShowAlways || IsFromSettings && ShowAfterSettings)
                   && IsMenuReady() && DialogAction != -1
-        FromSettings := false
+        IsFromSettings := false
         if OpenPopup {
             ShowMenu()  ; halt main thread
         }
@@ -229,45 +232,23 @@ Loop {
             Terminate("Too many errors occurred in a short period of time.")
     }
 
-    ; Never wait on a different window selected by the standalone hotkey.
-    WinWaitNotActive, % "ahk_id " WatchedDialog
+    WaitForDialogDeactivation(WatchedDialog)
     if !FocusHook
         TrackDialogFocus(0, 3, WinGetActive(), 0, 0, 0, 0)
     ValidateKey("MainKey", MainKey,, "Off")
 
     ; Clean-up paths from clipboard in the new process
-    if (Last.DialogProcess != DialogProcess && Last.DialogProcess)
+    if (PrevDialogProcess != DialogProcess && PrevDialogProcess)
         ClipboardPaths := []
 
-    Last.DialogProcess := DialogProcess
-    Last.DialogId  := WatchedDialog
+    PrevDialogProcess := DialogProcess
+    PrevDialogId   := WatchedDialog
     IsDialogClosed := !IsWindow(WatchedDialog) || DialogId != WatchedDialog
 
 }   ; End of main loop
 
 
 Terminate("An error occurred while waiting for the file dialog to appear.")
-
-TrackDialogFocus(_hook, _event, _window, _object, _child, _thread, _time) {
-    global HandledDialogs
-    if (!_window || !HandledDialogs.Count() || _window = A_ScriptHwnd)
-        return
-    if !DllCall("IsWindowVisible", "Ptr", _window)
-        return
-    WinGetClass, _class, % "ahk_id " _window
-    if (_class = "#32768" || _class = "ComboLBox" || _class = "tooltips_class32")
-        return
-    ; An owned prompt or dropdown is part of the same dialog interaction.
-    for _dialog, _away in HandledDialogs {
-        if (_away || _window = _dialog)
-            continue
-        _owner := DllCall("GetWindow", "Ptr", _window, "UInt", 4, "Ptr")
-        while (_owner && _owner != _dialog)
-            _owner := DllCall("GetWindow", "Ptr", _owner, "UInt", 4, "Ptr")
-        if (!_owner && !DllCall("IsChild", "Ptr", _dialog, "Ptr", _window))
-            HandledDialogs[_dialog] := true
-    }
-}
 
 ;@Ahk2Exe-IgnoreBegin Alt + Tilde ~ (or backtick `)
 !sc029::
@@ -281,4 +262,3 @@ TrackDialogFocus(_hook, _event, _window, _object, _child, _thread, _time) {
     EnforceShowMenu()
 return
 ;@Ahk2Exe-IgnoreEnd
-

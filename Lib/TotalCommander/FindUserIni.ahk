@@ -1,4 +1,4 @@
-﻿/*
+/*
 Contains functions to find the location of the TC settings file (wincmd.ini).
 
 Thanks to Dalai for the search steps:

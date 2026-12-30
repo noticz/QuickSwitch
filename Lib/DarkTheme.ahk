@@ -1,6 +1,6 @@
-﻿; Contains functions for switching Menu and GUI to dark / light / mica mode
+; Contains functions for switching Menu and GUI to dark / light / mica mode
 
-IsThemesAvailable := (VerCompare(A_OSVersion, "10.0.26100") >= 0) && !InStr(A_OSVersion, "WIN_")
+App.IsThemesAvailable := (VerCompare(A_OSVersion, "10.0.26100") >= 0) && !InStr(A_OSVersion, "WIN_")
 
 SetDarkTheme(_winId) {
     ; Sets dark theme for all non-text window controls.
@@ -31,8 +31,8 @@ SetDarkTheme(_winId) {
         case "msctls_updown32", "ListBox", "CheckBox":
             SetWindowTheme(A_LoopField, "DarkMode_Explorer")
         case "Button":
-            global IsThemesAvailable
-            if (IsThemesAvailable || !IsCheckbox(A_LoopField)) {
+            global App
+            if (App.IsThemesAvailable || !IsCheckbox(A_LoopField)) {
                 ; Checkbox text may become inverted on previous Windows builds
                 SetWindowTheme(A_LoopField, "DarkMode_Explorer")
             }
@@ -62,7 +62,6 @@ IsCheckbox(_control) {
 
 
 SetWindowTheme(_winId, _theme := "DarkMode_DarkTheme", _enforce := false) {
-    global IsThemesAvailable
     
     static uxTheme := DllCall("LoadLibrary", "str", "uxtheme.dll", "ptr")
 	static SetWindowTheme := DllCall("GetProcAddress", "ptr", uxTheme, "astr", "SetWindowTheme", "ptr")
@@ -73,7 +72,8 @@ SetWindowTheme(_winId, _theme := "DarkMode_DarkTheme", _enforce := false) {
     
     SetImmersiveDarkMode(_winId)
 
-    if (IsThemesAvailable && !_enforce)
+    global App
+    if (App.IsThemesAvailable && !_enforce)
         _theme := "DarkMode_DarkTheme"
     
     DllCall(SetWindowTheme, "ptr", _winId, "str", _theme, "ptr", 0)
@@ -421,23 +421,22 @@ SetPickedColor(_control := 0) {
 ValidateColor(_paramName, ByRef color) {
     /*
     Searches for a HEX number in any form: 0x, #, h, ...
-
-    If found, returns "paramName=color".
-    If color is incorrect, reads it from INI
+    Returns true if color is valid.
     */
 
     if (color != "") {
         if (RegExMatch(color, "i)[a-f0-9]{6}$", _color))
-            return _paramName "=" _color "`n"
+            return true
 
         if !_paramName
-            return ""
+            return false
 
         LogError("Wrong color: '" color "'. Enter the HEX value", _paramName)
-        _default := ReadValue(_paramName, , A_Space)
-        color := _default
-        return _paramName "=" _default "`n"
+        
+        global Last
+        color := Last[_paramName]
+        return false
     }
 
-    return _paramName "=`n"
+    return false
 }

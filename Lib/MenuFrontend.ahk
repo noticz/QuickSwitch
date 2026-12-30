@@ -1,10 +1,8 @@
-﻿/*
+/*
 This is the Context Menu which allows to select the any path/option.
 Displayed and actual paths are independent of each other,
 which allows menu to display anything (e.g. short path)
 */
-
-ContextPopupActive := false
 
 LoadIcon(_icon, _iconNumber := 1, _options := "") {
     global IconsDir, IconsSize
@@ -52,13 +50,14 @@ CreateIcon(_icon, _iconNumber := 1) {
     
         icons := {}
     }
-
-    if !icons.hasKey(_icon) {
+    
+    _hash := _icon . _iconNumber
+    if !icons.hasKey(_hash) {
         ; Cache handle to the icon
-        icons[_icon] := LoadIcon(_icon, _iconNumber)
+        icons[_hash] := LoadIcon(_icon, _iconNumber)
     }    
     
-    return icons[_icon]
+    return icons[_hash]
 }
 
 AddMenuTitle(_title) {
@@ -123,6 +122,7 @@ AddMenuOptions() {
 
 AddMenuHelpers() {
     Menu, % "ContextMenu", % "Add"
+    AddMenuOption("Refresh",    "UpdateMenu",,   "")
     AddMenuOption("Settings",   "ShowSettings",, "")
 }
 
@@ -169,7 +169,8 @@ CreateMenu() {
 ;─────────────────────────────────────────────────────────────────────────────
     global
     DeleteMenu()
-
+    
+    IsMenuUpdateForced := false
     MenuPathLabels := {}
     MenuStack := []
 
@@ -208,23 +209,23 @@ CreateMenu() {
             AddMenuOptions()
 
         AddMenuHelpers()
+    } else if AddMenuRecentFolders() {
+        if !IsDialogClosed
+            AddMenuOptions()
+        AddMenuHelpers()
     } else {
-        if AddMenuRecentFolders() {
-            if !IsDialogClosed
-                AddMenuOptions()
-        } else {
-            AddMenuTitle("No available paths")
-            if LogElevatedNames() {
-                AddMenuTitle("Restart as admin")
-            } else if ShowManagers {
-                local _winIdList := ""
-                WinGet, _winIdList, % "list", % "ahk_group ManagerClasses"
-                if _winIdList {
-                    AddMenuTitle("Close locked tabs")
-                    AddMenuTitle("Close special tabs like 'This PC'")
-                } else {
-                    AddMenuTitle("Open any file manager first")
-                }
+        AddMenuTitle("No available paths")
+
+        if LogElevatedNames() {
+            AddMenuTitle("Restart as admin")
+        } else if ShowManagers {
+            local _winIdList := ""
+            WinGet, _winIdList, % "list", % "ahk_group ManagerClasses"
+            if _winIdList {
+                AddMenuTitle("Close locked tabs")
+                AddMenuTitle("Close special tabs like 'This PC'")
+            } else {
+                AddMenuTitle("Open any file manager first")
             }
         }
         AddMenuHelpers()
@@ -240,24 +241,23 @@ ShowMenu(_posX := "", _posY := "") {
 ;─────────────────────────────────────────────────────────────────────────────
     /*
     Rafaello: to prevent the Menu from stuck on the screen (issue #88),
-    we must first activate the hidden (main) script window by its handle (A_ScriptHwnd):
+    we must first activate the hidden (main) app window by its handle (A_ScriptHwnd):
     https://github.com/AutoHotkey/AutoHotkey/blob/16ea5db9247812593c53bbb0444422524cf1a1df/source/script_menu.cpp#L1389
     https://github.com/AutoHotkey/AutoHotkey/blob/16ea5db9247812593c53bbb0444422524cf1a1df/source/script_menu.cpp#L1429
 
-    In rare cases, script window will suddenly appear in the middle of the screen, closing the file dialog.
+    In rare cases, app window will suddenly appear in the middle of the screen, closing the file dialog.
     This occurs inside WinActivate() after WinShow() call if IsIconic() is `true`:
     https://github.com/AutoHotkey/AutoHotkey/blob/16ea5db9247812593c53bbb0444422524cf1a1df/source/window.cpp#L182
     To prevent this we must use different approach, see SetForegroundWindow() in Lib\Windows.ahk
     */
-    global IsDialogClosed, DialogId, MenuFollowMode, MenuDockSide, FollowDialog
-    global MenuOffsetX, MenuOffsetY
+    global IsDialogClosed, IsMenuUpdateForced, DialogId
+    global MenuFollowMode, MenuDockSide, FollowDialog, MenuOffsetX, MenuOffsetY
     if (MenuFollowMode = 3 && MenuDockSide != 1 && !IsDialogClosed) {
         FollowDialog := 0
         CreateMenu()
         return ShowFollowingPanel()
     }
     ArmPopupFollow()
-
 
     if (_posX = "" || _posY = "") {
         if IsDialogClosed {
@@ -288,8 +288,9 @@ ShowMenu(_posX := "", _posY := "") {
     SetForegroundWindow(A_ScriptHwnd)  ; file dialog is not active anymore!
 
     _menuId := MenuGetHandle("ContextMenu")
-    if (!_menuId) {
-        ; The Menu doesn't exist yet
+    if (!_menuId || IsMenuUpdateForced) {
+        ; The Menu doesn't exist yet or must be re-created
+        IsMenuUpdateForced := false
         CreateMenu()
         _menuId := MenuGetHandle("ContextMenu")
     }
@@ -306,12 +307,13 @@ ShowMenu(_posX := "", _posY := "") {
     the menu will be hidden automatically.
     */
     ; A queued WM_TIMER may arrive after KillTimer. Keep its callback valid.
-    global ContextPopupActive
+    global ContextPopupActive, ContextPopupDialog
     static _HideMenu := RegisterCallback("HideMenu", "F", 4)
+    ContextPopupDialog := IsDialogClosed ? 0 : DialogId
     ContextPopupActive := true
     DllCall("SetTimer"
         , "Ptr", A_ScriptHwnd, "Ptr", _timerId := 1
-        , "UInt", 1000  ; polling time in milliseconds
+        , "UInt", 250  ; also dismiss promptly if the host closes its dialog
         , "Ptr", _HideMenu)
 
     StartMenuDock()
@@ -338,7 +340,7 @@ ShowMenu(_posX := "", _posY := "") {
 
 EnforceShowMenu() {
     ; Enforces menu display. Used by Tray menu and special global shortcut.
-    global DialogId, IsDialogClosed
+    global DialogId, IsDialogClosed, IsMenuUpdateForced
     MouseGetPos, _mouseX, _mouseY
 
     _activeId := WinGetActive()
@@ -347,177 +349,17 @@ EnforceShowMenu() {
         DialogId := _activeId
         IsDialogClosed := true
     }
-
-    global ShowRecents, ShowManagers, ShowFavorites, FavoritePaths, FavoritesDir, ManagersPaths
-    global ListerIndex, ShowAllDesktops, ActivePaneOnly, ActiveTabOnly, ShowLockedTabs, ShowClipboard
-    RefreshRecentFolderCache()
-    if (ShowFavorites || ShowRecents)
-        GetFavoritePaths(FavoritePaths, FavoritesDir)
-    if (ShowManagers || ShowRecents) {
-        OnClipboardChange("GetClipboardPaths", false)
-        try GetPaths(ManagersPaths := [], ListerIndex, ShowAllDesktops, ActivePaneOnly, ActiveTabOnly, ShowLockedTabs)
-        finally OnClipboardChange("GetClipboardPaths", ShowClipboard)
-    }
-    CreateMenu()
+    
+    IsMenuUpdateForced := true
+    GetPaths()
     ShowMenu(_mouseX, _mouseY)
 }
 
 HideMenu(_winId, _wmTimer, _timerId, _tickCount) {
     ; Cancel the popup instead of taking focus back from the user's next click.
-    global ContextPopupActive
-    if (ContextPopupActive && WinGetActive() != _winId)
+    global ContextPopupActive, ContextPopupDialog
+    if (ContextPopupActive && (WinGetActive() != _winId
+     || (ContextPopupDialog && !DllCall("IsWindowVisible", "Ptr", ContextPopupDialog))))
         DllCall("EndMenu")
 }
 
-AddMenuRecentFolders() {
-    global MenuStack, NumberOfRecents, ShortPath, ShowRecents, PathLimit
-    _limit := Min(NumberOfRecents, PathLimit - MenuStack.Length())
-    if (!ShowRecents || _limit <= 0)
-        return false
-    _folders := GetRecentFilePaths(MenuStack, _limit)
-    if !_folders.Length()
-        return false
-    Menu, ContextMenu, Add
-    AddMenuTitle("Recent folders")
-    _offset := DllCall("GetMenuItemCount", "Ptr", MenuGetHandle("ContextMenu"))
-    _rows := []
-    _callback := Func("SelectPath").Bind(_rows, _offset)
-    for _index, _path in _folders {
-        _rows.Push([_path, "Explorer"])
-        _title := UniqueMenuPathLabel(StrReplace(ShortPath ? GetShortPath(_path) : _path, "&", "&&"), _path)
-        Menu, ContextMenu, Insert,, % _title, % _callback
-        AddMenuIcon((_offset + _index) . "&", "Explorer")
-    }
-    return true
-}
-
-; Distinct folders can share a shortened label. Preserve a visible distinction.
-UniqueMenuPathLabel(title, path) {
-    global MenuPathLabels, DirNameLength, ShortNameIndicator
-    if !IsObject(MenuPathLabels)
-        MenuPathLabels := {}
-    candidate := title
-    if MenuPathLabels.HasKey(LTrim(candidate, "&")) {
-        trimmed := RTrim(path, "\")
-        SplitPath, trimmed, leaf
-        if (StrLen(leaf) > DirNameLength)
-            leaf := SubStr(leaf, 1, DirNameLength) . ShortNameIndicator
-        candidate := title . " [" . StrReplace(leaf, "&", "&&") . "]"
-    }
-    base := candidate
-    number := 2
-    while MenuPathLabels.HasKey(LTrim(candidate, "&")) {
-        candidate := base . " [" . number . "]"
-        number++
-    }
-    MenuPathLabels[LTrim(candidate, "&")] := true
-    return candidate
-}
-
-; Native menu dimensions are available only after Windows lays out the popup.
-; Use a short-lived native timer, like the existing menu-dismissal timer.
-StartMenuDock() {
-    global MenuDockSide, IsDialogClosed, DialogId, MenuDockTries
-    static callback := RegisterCallback("DockVisibleMenu", "F", 4)
-    if (MenuDockSide = 1 || IsDialogClosed)
-        return
-    WinGetClass, class, % "ahk_id " DialogId
-    if (class != "#32770")
-        return
-    MenuDockTries := 0
-    DllCall("SetTimer", "Ptr", A_ScriptHwnd, "Ptr", 2, "UInt", 10, "Ptr", callback)
-}
-
-DockVisibleMenu(owner, message, timer, tick) {
-    global DialogId, MenuDockSide, MenuDockTries
-    if (++MenuDockTries > 25 || !DllCall("IsWindow", "Ptr", DialogId)) {
-        DllCall("KillTimer", "Ptr", owner, "Ptr", timer)
-        return
-    }
-    menuWindow := 0
-    Loop {
-        menuWindow := DllCall("FindWindowEx", "Ptr", 0, "Ptr", menuWindow, "Str", "#32768", "Ptr", 0, "Ptr")
-        if !menuWindow
-            return
-        pid := 0
-        DllCall("GetWindowThreadProcessId", "Ptr", menuWindow, "UIntP", pid)
-        if (pid = DllCall("GetCurrentProcessId") && DllCall("IsWindowVisible", "Ptr", menuWindow))
-            break
-    }
-    DllCall("KillTimer", "Ptr", owner, "Ptr", timer)
-    PlaceAtVisibleDialogEdge(DialogId, menuWindow, MenuDockSide)
-
-}
-
-MenuDockLayout(dx, dy, dw, mw, mh, left, top, right, dockWorkBottom, side) {
-    gap := 0
-    newX := dx
-    if (dw + mw + gap <= right - left) {
-        if (side = 2)
-            newX := Max(left + mw + gap, Min(dx, right - dw))
-        else
-            newX := Max(left, Min(dx, right - dw - mw - gap))
-    }
-    ; If both cannot fit, keep the dialog in place and the menu on-screen.
-    mx := side = 2 ? newX - mw - gap : newX + dw + gap
-    return {dialogX: newX, menuX: Max(left, Min(mx, right - mw))
-          , menuY: Max(top, Min(dy, dockWorkBottom - mh))}
-}
-
-
-
-; Use visible DWM frames instead of invisible resize margins. All coordinates
-; in this operation use a per-monitor-aware thread context where available.
-PlaceAtVisibleDialogEdge(dialogHwnd, dockHwnd, side, matchHeight := false, allowMove := true) {
-    static dpiProc := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32", "Ptr"), "AStr", "SetThreadDpiAwarenessContext", "Ptr")
-    previousDpi := dpiProc ? DllCall(dpiProc, "Ptr", -4, "Ptr") : 0
-    try {
-        d := VisibleDockBounds(dialogHwnd), p := VisibleDockBounds(dockHwnd)
-        if (!IsObject(d) || !IsObject(p))
-            return
-        monitor := DllCall("MonitorFromWindow", "Ptr", dialogHwnd, "UInt", 2, "Ptr")
-        VarSetCapacity(mi, 40, 0), NumPut(40, mi, 0, "UInt")
-        if !DllCall("GetMonitorInfo", "Ptr", monitor, "Ptr", &mi)
-            return
-        workLeft := NumGet(mi, 20, "Int"), workTop := NumGet(mi, 24, "Int")
-        workRight := NumGet(mi, 28, "Int"), workBottom := NumGet(mi, 32, "Int")
-        visibleHeight := matchHeight ? Min(d.h, workBottom-workTop) : p.h
-        plan := MenuDockLayout(d.x, d.y, d.w, p.w, visibleHeight, workLeft, workTop, workRight, workBottom, side)
-        if !allowMove {
-            plan.menuX := side = 2 ? d.x - p.w : d.x + d.w
-            plan.menuY := d.y
-        } else if (plan.dialogX != d.x) {
-            DllCall("SetWindowPos", "Ptr", dialogHwnd, "Ptr", 0, "Int", plan.dialogX - d.insetX, "Int", d.rawY, "Int", 0, "Int", 0, "UInt", 0x15)
-            ; GetWindowRect reflects a move immediately; DWM may lag one frame.
-            VarSetCapacity(actual, 16, 0)
-            if DllCall("GetWindowRect", "Ptr", dialogHwnd, "Ptr", &actual)
-                d.x += NumGet(actual, 0, "Int") - d.rawX
-            plan.menuX := side = 2 ? d.x - p.w : d.x + d.w
-            plan.menuX := Max(workLeft, Min(plan.menuX, workRight - p.w))
-        }
-        targetX := plan.menuX - p.insetX, targetY := plan.menuY - p.insetY
-        targetHeight := matchHeight ? visibleHeight + p.rawH - p.h : p.rawH
-        if (targetX != p.rawX || targetY != p.rawY || targetHeight != p.rawH)
-            DllCall("SetWindowPos", "Ptr", dockHwnd, "Ptr", 0, "Int", targetX, "Int", targetY, "Int", p.rawW, "Int", targetHeight, "UInt", 0x14)
-        return targetHeight
-    } finally {
-        if previousDpi
-            DllCall(dpiProc, "Ptr", previousDpi, "Ptr")
-    }
-}
-VisibleDockBounds(hwnd) {
-    VarSetCapacity(raw, 16, 0), VarSetCapacity(frame, 16, 0)
-    if !DllCall("GetWindowRect", "Ptr", hwnd, "Ptr", &raw)
-        return
-    rawX := NumGet(raw, 0, "Int"), rawY := NumGet(raw, 4, "Int")
-    rawW := NumGet(raw, 8, "Int") - rawX, rawH := NumGet(raw, 12, "Int") - rawY
-    x := rawX, y := rawY, w := rawW, h := rawH
-    if (DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 9, "Ptr", &frame, "UInt", 16, "Int") = 0) {
-        fw := NumGet(frame, 8, "Int") - NumGet(frame, 0, "Int")
-        fh := NumGet(frame, 12, "Int") - NumGet(frame, 4, "Int")
-        if (fw > 0 && fh > 0) {
-            x := NumGet(frame, 0, "Int"), y := NumGet(frame, 4, "Int"), w := fw, h := fh
-        }
-    }
-    return {x:x, y:y, w:w, h:h, rawX:rawX, rawY:rawY, rawW:rawW, rawH:rawH, insetX:x-rawX, insetY:y-rawY}
-}

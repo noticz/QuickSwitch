@@ -1,4 +1,4 @@
-﻿/*
+/*
 Contains tabs getters for different cases. All functions are called from Lib\TotalCommander.ahk
 All functions add options to the array by reference and return the number of added paths.
 See options and documentation in Lib\MenuFrontend.ahk
@@ -222,4 +222,3 @@ GetTotalActiveTab(ByRef winId, ByRef paths) {
     A_Clipboard := _clipSaved
     return 0
 }
-

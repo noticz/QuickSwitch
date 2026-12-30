@@ -1,4 +1,4 @@
-﻿#Include %A_LineFile%\..\TotalCommander
+#Include %A_LineFile%\..\TotalCommander
 #Include FindUserIni.ahk
 #Include GetUserIni.ahk
 #Include CreateUserCmd.ahk

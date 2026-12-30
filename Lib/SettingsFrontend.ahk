@@ -1,15 +1,19 @@
-﻿/*
+/*
 GUI updates global variables after user actions
 and displays their values as checkboxes, options, etc.
 
-All values are saved to the INI only after clicking OK
+All values are saved to the config file only after clicking OK
 */
 
 ShowSettings() {
     global
+    
     CloseFollowingPanel()
     FollowDialog := 0
-    FromSettings := true
+    IsFromSettings := true
+    IsMenuUpdateForced := true
+    SendEnter := Last.SendEnter
+    SnapshotGlobalValues()
 
     ; Options that affects subsequent controls
     ; Hide window border and header
@@ -57,6 +61,7 @@ ShowSettings() {
     Gui, Add, CheckBox,                                     vShowNoSwitch         checked%ShowNoSwitch%,            &Disabling Auto Switch
     Gui, Add, CheckBox,                                     vShowAfterSettings    checked%ShowAfterSettings%,       Leaving &settings
     Gui, Add, CheckBox,                                     vShowAfterSelect      checked%ShowAfterSelect%,         Selecting &path
+    Gui, Add, CheckBox,                                     vShowAfterFolderChange checked%ShowAfterFolderChange%, Changing folders
     Gui, Add, CheckBox,     gToggleShowAlways               vShowAlways           checked%ShowAlways%,              Al&ways
 
     GuiControlGet, Margin, pos, ShowMenuAfterText
@@ -101,13 +106,6 @@ ShowSettings() {
     ToggleMenuPlacement()
 
     Gui, Tab, 2 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    ; Preserve this values
-    Last.DarkTheme    := DarkTheme
-    Last.MenuFont     := MenuFont
-    Last.MenuFontSize := MenuFontSize
-    Last.IconsDir     := IconsDir
-    Last.IconsSize    := IconsSize    
     
     Gui, Add, CheckBox,     x%MarginX% y+8  gSetSettingsInputColors vDarkTheme    checked%DarkTheme%,               Apply &dark theme
     Gui, Add, Text,         y+%MarginH%                                           Section,                          &Menu color (HEX)
@@ -178,7 +176,6 @@ ShowSettings() {
 
     Gui, Tab, 4 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     
-    Last.AutoStartup := AutoStartup
     Gui, Add, CheckBox,                                     vAutoStartup          checked%AutoStartup%,             Launch at &system startup
 
     Gui, Add, Text,         y+%MarginH%                                           Section,                          &Pin path (hold && click)
@@ -221,9 +218,7 @@ ShowSettings() {
 ;@Ahk2Exe-IgnoreBegin
     Gui, Add, Edit,        xs y+8 %long%                    vRestartWhere,                                        % RestartWhere
     Gui, Add, Text,    x%MarginX% yp+4,                                                                             &Restart only in
-;@Ahk2Exe-IgnoreEnd
     Gui, Add, CheckBox, x%MarginX% y+%MarginH% vShowAfterDrag checked%ShowAfterDrag%, Show Menu after dragging dialog
-;@Ahk2Exe-IgnoreBegin
     Gui, Add, CheckBox,                                     vShowAfterRestart     checked%ShowAfterRestart%,        Show &Menu after restart
     Gui, Add, CheckBox,                                     vShowUiAfterRestart   checked%ShowUiAfterRestart%,      Show &settings after restart
     Gui, Add, CheckBox,                                     vSaveLastTab          checked%SaveLastTab%,             Open &last settings tab after restart
@@ -233,6 +228,8 @@ ShowSettings() {
     Gui, Add, CheckBox,                                     vShowSaveAsDialog     checked%ShowSaveAsDialog%,        Open "&Save As" dialog before Menu
 ;@Ahk2Exe-IgnoreEnd
     Gui, Add, CheckBox,                                     vKeepLargeErrorsLog   checked%KeepLargeErrorsLog%,      Keep errors log even if it is large
+
+    Gui, Add, CheckBox, vClearClassicSelection checked%ClearClassicSelection%, Clear selection in classic file dialogs
 
     Gui, Tab, 5 ;────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -278,7 +275,7 @@ ShowSettings() {
 
     GuiControlGet, Bottom, % "pos", % "ResetButton"
     local _pos := CalculateGuiPosition(CenterX, BottomY)
-    local _title := "Settings v" ScriptVersion
+    local _title := "Settings v" App.Build
     
 ;@Ahk2Exe-IgnoreBegin
     ; This option should override any enforced coordinates

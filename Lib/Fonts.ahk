@@ -1,6 +1,6 @@
-﻿; Contains functions for switching Menu and GUI font family and size (GUI font size affects GUI scaling).
+; Contains functions for switching Menu and GUI font family and size (GUI font size affects GUI scaling).
 
-SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
+SetMenuFont(_name := "", _size := 0) {
     ; Sets font and font attributes for all menus in the system.
     ; Returns true on success
 
@@ -24,7 +24,7 @@ SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
         , "UInt", 0) {
         return LogError("Unable to retrieve system font"
                       , "menu font"
-                      , GetErrorMessage())
+                      , GetErrorMessage(A_LastError))
     }
     
     ; Get pointer to lfMenuFont
@@ -45,12 +45,6 @@ SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
         NumPut(_height, _address + 0, "Int")
     }
 
-    if _weight
-        NumPut(_weight, _address + 16, "Int")
-
-    if (_isItalic = 1 || _isItalic = 0)
-        NumPut(_isItalic, &_address + 20, "UChar")
-
     if !DllCall("SystemParametersInfoW"
         , "UInt", SPI_SETNONCLIENTMETRICS
         , "UInt", sizeOfNCM
@@ -58,12 +52,49 @@ SetMenuFont(_name := "", _size := 0, _weight := 0, _isItalic := -1) {
         , "UInt", SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) {
         return LogError("Unable to set system font"
                       , "menu font"
-                      , GetErrorMessage())
+                      , GetErrorMessage(A_LastError))
     }
     
-    ; Allow system time to broadcast WM_SETTINGCHANGE and update UI
+    ; Allow system to broadcast WM_SETTINGCHANGE and update UI
     Sleep 1000
     return true
+}
+
+GetMenuFont(ByRef name, ByRef size) {
+    ; Retrieves the font name and size for system menus.
+    ; Returns true on success.
+
+    static SPI_GETNONCLIENTMETRICS := 0x29
+
+    static sizeOfLFW := 92
+    static sizeOfNCM := 40 + 5 * sizeOfLFW
+
+    ; Get the font
+    VarSetCapacity(_metrics, sizeOfNCM, 0)
+    NumPut(sizeOfNCM, &_metrics, 0, "UInt")  ; cbSize
+
+    if !DllCall("SystemParametersInfoW"
+        , "UInt", SPI_GETNONCLIENTMETRICS
+        , "UInt", sizeOfNCM
+        , "Ptr",  &_metrics
+        , "UInt", 0) {
+        return LogError("Unable to retrieve system font"
+                      , "menu font"
+                      , GetErrorMessage(A_LastError))
+    }
+
+    ; Get pointer to lfMenuFont
+    _offset  := 40 + 2 * sizeOfLFW
+    _address := &_metrics + _offset
+
+    name := StrGet(_address + 28, 32, "UTF-16")
+    _height := NumGet(_address + 0, "Int")
+
+    ; Convert the character height from pixels to points.
+    size := Abs(DllCall("MulDiv"
+        , "Int", _height
+        , "Int", 72
+        , "Int", A_ScreenDPI))
 }
 
 InitMenuFont() {
@@ -74,61 +105,85 @@ InitMenuFont() {
     if (MenuFont = Last.MenuFont && MenuFontSize = Last.MenuFontSize)
         return
 
-    if !SetMenuFont(MenuFont, MenuFontSize)
+    if (MenuFont && !SetMenuFont(MenuFont, MenuFontSize))
         return
 
-    MsgBox % "
+    MsgBox, % (4 + 262144),, % "
     (LTrim Join`s
     The font has been changed. To roll back changes, open the settings,
     make the field empty and set the size to 0.
-    `n`nRestart the " ScriptName " manually.
+    `n`nRestart " App.Name " to display new font?
     )"
-
-    ExitApp
+    
+    IfMsgBox, % "yes"
+        Restart(, A_IsAdmin)
 }
 
-ValidateMenuFont(_name, _size) {
-    ; Returns a pairs "param=value" where `value` is the new font and it's size
-    ; if the user agreed to change the font, otherwise the old ones.
-    ; See SetMenuFont() and InitMenuFont()
-    global ScriptName, Last
-    
-    if (_name = Last.MenuFont && _size = Last.MenuFontSize) {
-        return "MenuFont=" _name "`nMenuFontSize=" _size "`n"
-    }
-    
-    ValidateFont("MenuFont", _font := _name)
-    if (_font != _name) {
-        return "MenuFont=" Last.MenuFont "`nMenuFontSize=" Last.MenuFontSize "`n"
-    }
+App.SysMenuFont := ""
+App.SysMenuFontSize := 0
 
-    _warningMsg := "The font "
-    if !(_name || _size)
-        _warningMsg .= "will be reset to system defaults "
+ValidateMenuFont(ByRef name, ByRef size := 0) {
+    ; Returns true if want would be changed
+    ; or if the user agreed to change the font.
+    ; See SetMenuFont() and InitMenuFont().
+    global Last, App
 
-    if _name
-        _warningMsg .= "will be set to """ _name """ "
-    if (_name && _size)
+    if (name = Last.MenuFont && size = Last.MenuFontSize)
+        return false
+    if (name && !ValidateFont("MenuFont", name))
+        return false
+
+    _warningMsg  := "The font "
+    if (name != Last.MenuFont)
+        _warningMsg .= "will be set to " _Or(name, "system default") " "
+    if (name != Last.MenuFont && size != Last.MenuFontSize)
         _warningMsg .= "and its "
-    if _size
-        _warningMsg .= "size will be set to " _size " "
-
+    if (size != Last.MenuFontSize)
+        _warningMsg .= "size will be set to " _Or(size, "default size") " "
+    
     _warningMsg .= "
     (LTrim Join`s
     for all menus in the system.
     `n`nThe font in the tray menu and context menu will be changed;
-    the font in the " ScriptName " menu will be changed.
+    the font in the " App.Name " menu will be changed.
     `n`nDo you want to continue?
     )"
-
+    
+    _newName := _Or(name, App.SysMenuFont)
+    _newSize := _Or(size, App.SysMenuFontSize)
+    
     if !MsgWarn(_warningMsg) {
         ; Restore previous values
-        Last.MenuFont := _name
-        Last.MenuFontSize := _size
-        return "MenuFont=" Last.MenuFont "`nMenuFontSize=" Last.MenuFontSize "`n"
+        name := Last.MenuFont
+        size := Last.MenuFontSize
+        return false
+    }
+    
+    name := _newName
+    size := _newSize        
+    return true
+}
+
+ValidateFont(_paramName, ByRef font) {
+    ; Returns true if the font is installed 
+    ; for current user or system-wide.
+    if (font != "") {
+        static list := "|" GetInstalledFonts() "|"
+        if InStr(list, "|" font "|") {
+            return true
+        }
+        
+        if !_paramName
+            return false
+
+        LogError("Font is not installed: '" font "'", _paramName)
+        
+        global Last
+        font := Last[_paramName]
+        return false
     }
 
-    return "MenuFont=" _name "`nMenuFontSize=" _size "`n"
+    return false
 }
 
 
@@ -332,24 +387,4 @@ EnumMetafileFont(_hdc, _table, _record, _tableEntries, _logFont) {
         DllCall("RtlMoveMemory", "ptr", _logFont, "ptr", _record + elfLogFontOff, "ptr", sizeOfLFW)
     }
     return 1
-}
-
-ValidateFont(_paramName, ByRef font) {
-    if (font != "") {
-        static list := "|" GetInstalledFonts() "|"
-        if InStr(list, "|" font "|") {
-            return _paramName "=" font "`n"
-        }
-        
-        if !_paramName
-            return ""
-
-        LogError("Font is not installed: '" font "'", _paramName)
-        
-        _default := ReadValue(_paramName, , A_Space)
-        font := _default
-        return _paramName "=" _default "`n"
-    }
-
-    return _paramName "=`n"
 }

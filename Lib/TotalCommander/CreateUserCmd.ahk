@@ -1,4 +1,4 @@
-﻿CreateTotalUserCmd(ByRef ini, ByRef userCmd, ByRef internalCmd, ByRef param := "") {
+CreateTotalUserCmd(ByRef ini, ByRef userCmd, ByRef internalCmd, ByRef param := "") {
     ; Creates userCmd in specified ini config.
     ; "userCmd" param must start with EM_
 

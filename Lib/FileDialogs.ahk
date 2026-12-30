@@ -1,4 +1,6 @@
-﻿FillDialog(ByRef editId, ByRef path, _sendEnter := false) {
+FileDialogs := {}
+
+FillDialog(ByRef editId, ByRef path, _sendEnter := false) {
     ; Fills Edit field by specified handle with "path".
     ; Read the current text in the "File Name"
     ControlGetText, _fileName,, % "ahk_id " editId
@@ -12,26 +14,14 @@
         ; Successfully changed
         if !_sendEnter
             return true
-        
+
         ControlSend,, % "{Enter}", % "ahk_id " editId
         Sleep 50
-        
+
         ; Restore filename
         ControlFocus,, % "ahk_id " editId
         ControlSetText,, % _fileName, % "ahk_id " editId
         return true
-    }
-    return false
-}
-
-WaitForFileControls(_dialog, ByRef _edit, ByRef _enter) {
-    ; Some applications activate their dialog before creating the file controls.
-    Loop, 12 {
-        if !WinActive("ahk_id " _dialog)
-            return false
-        if IsFileDialog(_dialog, _edit, _enter)
-            return true
-        Sleep, 40
     }
     return false
 }
@@ -46,19 +36,19 @@ IsFileDialog(ByRef dialogId, ByRef editId := 0, ByRef sendEnter := false) {
     } catch {
         return false
     }
-    
+
     if !_editId
         return false
 
     editId := _editId
-    
+
     ; It's a dialog
     ; Get specific controls
     WinGet, _controlList, % "ControlList", % "ahk_id " dialogId
 
     ; Search for...
     static classes := {SysListView321: 1, SysTreeView321: 2, SysHeader321: 4, ToolbarWindow321: 8, DirectUIHWND1: 16}
-    
+
     ; Find controls and set bitwise flag
     _f := 0
     Loop, Parse, _controlList, `n
@@ -66,50 +56,13 @@ IsFileDialog(ByRef dialogId, ByRef editId := 0, ByRef sendEnter := false) {
         if (_class := classes[A_LoopField])
             _f |= _class
     }
-    
+
     ; Always send `Enter` key in General dialog
-    if (_f & 8 && _f & 16)  
+    if (_f & 8 && _f & 16)
         sendEnter := true
-    
+
     ; Check if enough controls found
     return (_f & 8 && _f & 16)
         || (_f & 1 && _f & 4 && _f & 8)
         || (_f = 2)
-}
-
-FileDialogs := {}
-
-ReadDialogs() {
-    global INI, FileDialogs
-    
-    IniRead, _dialogs, % INI, % "Dialogs"
-    if (_dialogs = "" || _dialogs = "ERROR")
-        return
-    
-    Loop, Parse, _dialogs, `n
-    {
-        _parts  := StrSplit(A_LoopField, "=")
-        if (Trim(_parts[1]) = "")
-            continue
-        FileDialogs[_parts[1]] := _parts[2]
-    }
-}
-
-WriteDialogs() {
-    global INI, FileDialogs
-    
-    _str := ""
-    for _dialog, _action in FileDialogs {
-        if (Trim(_dialog) = "")
-            continue
-        _str .= _dialog "=" _action "`n"
-    }
-    
-    try {
-        IniWrite, % Trim(_str), % INI, % "Dialogs"
-    } catch {
-        throw Exception("Unable to write file dialogs"
-                      , "write file dialogs"
-                      , GetFileError(INI, A_LastError, true))      
-    }
 }

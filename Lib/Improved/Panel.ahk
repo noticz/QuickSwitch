@@ -1,50 +1,4 @@
-﻿; Popup mode uses the Windows move/size-ended event, not a guessed delay.
-ArmPopupFollow() {
-    global FollowDialog, DialogId, MenuFollowMode, MenuDockSide, IsDialogClosed
-    static hook := 0, callback := RegisterCallback("PopupMoveEvent", "", 7)
-    SetTimer, ReopenFollowPopup, Off
-    FollowDialog := 0
-    if !CanReopenDialogMenu()
-        return
-    FollowDialog := DialogId
-    if !hook
-        hook := DllCall("SetWinEventHook", "UInt", 0xA, "UInt", 0xB, "Ptr", 0
-                      , "Ptr", callback, "UInt", 0, "UInt", 0, "UInt", 0, "Ptr")
-}
-CanReopenDialogMenu() {
-    global ShowAfterDrag, MenuDockSide, MenuFollowMode, DialogAction, IsDialogClosed
-    if (IsDialogClosed || DialogAction = -1)
-        return false
-    if (MenuDockSide != 1 && MenuFollowMode = 3)
-        return false
-    return ShowAfterDrag || (MenuDockSide != 1 && MenuFollowMode = 2)
-}
-PopupMoveEvent(hook, event, hwnd, objectId, childId, threadId, eventTime) {
-    global FollowDialog
-    static _moving := 0, _startX := 0, _startY := 0
-    if (!FollowDialog || hwnd != FollowDialog)
-        return
-    if (event = 0xA) {
-        SetTimer, ReopenFollowPopup, Off
-        WinGetPos, _startX, _startY,,, % "ahk_id " hwnd
-        _moving := hwnd
-        return
-    }
-    if (_moving != hwnd)
-        return
-    _moving := 0
-    WinGetPos, _endX, _endY,,, % "ahk_id " hwnd
-    if (_endX != "" && _endY != "" && (_endX != _startX || _endY != _startY))
-        SetTimer, ReopenFollowPopup, -80
-}
-ReopenFollowPopup() {
-    global FollowDialog, DialogId
-    if (FollowDialog && FollowDialog = DialogId && CanReopenDialogMenu()
-     && WinActive("ahk_id " FollowDialog))
-        ShowMenu()
-}
-
-ShowFollowingPanel() {
+﻿ShowFollowingPanel() {
     global DialogId, PanelHwnd, PanelRows, PanelImages, PanelDialog
     global IconsSize, ShowIcons, MainFont, MainFontSize, GuiColor, DarkTheme, PanelPaintWidth, PanelPaintHeight, PanelCloseHwnd
     CloseFollowingPanel()
@@ -127,24 +81,11 @@ FollowPanelPosition() {
         DllCall("InvalidateRect", "Ptr", PanelHwnd, "Ptr", 0, "Int", false)
     }
 }
-FollowingPanelEvent() {
-    global PanelRows, PinKey, MenuPanelPin
-    if (A_GuiEvent != "Normal" && A_GuiEvent != "RightClick" && A_GuiEvent != "DoubleClick")
-        return
-    if (A_GuiEvent = "RightClick" && PinKey != "RButton")
-        return
-    command := PanelRows[A_EventInfo]
-    if !command
-        return
-    MenuPanelPin := (A_GuiEvent = "RightClick" && PinKey = "RButton") || GetKeyState(PinKey)
-    CloseFollowingPanel()
-    SetForegroundWindow(A_ScriptHwnd)
-    DllCall("SendMessage", "Ptr", A_ScriptHwnd, "UInt", 0x111, "Ptr", command, "Ptr", 0)
-    MenuPanelPin := false
-}
 CloseFollowingPanel() {
     global PanelHwnd, PanelImages, PanelPaintFont
     SetTimer, FollowPanelPosition, Off
+    if PanelHwnd
+        PanelMessages(0)
     Gui, QuickPanel:Destroy
     PanelHwnd := 0
     if PanelPaintFont {
@@ -207,13 +148,7 @@ BuildPaintedPanel(menuHandle) {
     }
     PanelPaintHeight := rowY + 2
     DllCall("SelectObject", "Ptr", dc, "Ptr", oldFont), DllCall("ReleaseDC", "Ptr", PanelHwnd, "Ptr", dc)
-    OnMessage(0xF, "PaintFollowingPanel")
-    OnMessage(0x14, "PanelEraseBackground")
-    OnMessage(0x200, "PaintedPanelMouse")
-    OnMessage(0x202, "PaintedPanelClick")
-    OnMessage(0x205, "PaintedPanelClick")
-    OnMessage(0x20A, "PaintedPanelWheel")
-    OnMessage(0x100, "PaintedPanelKey")
+    PanelMessages(1)
 }
 PanelRGB(hex) {
     value := "0x" . hex
@@ -389,4 +324,14 @@ InvalidatePanelRow(index) {
     NumPut(Max(26, row.y - PanelPaintScroll), rect, 4, "Int")
     NumPut(row.y - PanelPaintScroll + row.h, rect, 12, "Int")
     DllCall("InvalidateRect", "Ptr", PanelHwnd, "Ptr", &rect, "Int", false)
+}
+
+PanelMessages(_on) {
+    OnMessage(0xF, "PaintFollowingPanel", _on)
+    OnMessage(0x14, "PanelEraseBackground", _on)
+    OnMessage(0x200, "PaintedPanelMouse", _on)
+    OnMessage(0x202, "PaintedPanelClick", _on)
+    OnMessage(0x205, "PaintedPanelClick", _on)
+    OnMessage(0x20A, "PaintedPanelWheel", _on)
+    OnMessage(0x100, "PaintedPanelKey", _on)
 }

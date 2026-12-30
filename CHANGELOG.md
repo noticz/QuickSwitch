@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.10 Improved
+
+### Why we rebuilt the fork
+
+The 1.9.23 fork accumulated fixes for dialog focus, menu timing and folder navigation. After adding an option to reopen the menu on folder changes, we saw folder selections fail in an Open dialog. We rebuilt on [Rafaello’s 1.10 source](https://github.com/JoyHak/QuickSwitch/tree/906ec1d28e936dccc8b6c6920a360d2dbd59fb01) so future menu changes are easier to review and test independently of folder switching.
+
+### Changes
+
+- Restored upstream dialog detection, path entry, Send Enter handling and filename restoration. QuickSwitch waits for the dialog controls to become available.
+- Moved optional behavior into [Lib/Improved](Lib/Improved). Recent items use the same selection callback as other paths. Duplicate filtering includes hidden pins, favorites and open folders.
+- Kept the recent-folder cache, compact settings, menu offsets, side docking and floating panel. Reopening after dragging or browsing remains optional.
+- Replaced the classic-dialog keyboard workaround with an opt-in setting that clears a single selected item before switching. Unsupported controls fall back to the upstream routine.
+- Preserved explicit per-dialog settings and Unicode configuration files.
+- Added regression checks for extension settings and isolation. See [verification results and remaining checks](REBUILD.md#verification-and-release-checks).
+
 ## 1.9.23 Improved — 2026-12-22 update
 
 - Fixed repeated menu popups in Open and Save As dialogs, including Photoshop. With **Always** off, clicking inside the dialog or closing one of its prompts leaves the menu dismissed. Switching to another window and returning shows the menu once if your settings allow it.

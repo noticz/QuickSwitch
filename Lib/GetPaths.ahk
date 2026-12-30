@@ -1,6 +1,24 @@
-﻿; Contains functions for getting different types of paths, including all possible paths from file managers.
+; Contains functions for getting different types of paths, including all possible paths from file managers.
 
-GetPaths(ByRef paths, _listerIndex := 0, _allDesktops := false, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
+GetPaths() {
+    global
+    if (FavoritesDir != "" && (ShowRecents || (ShowFavorites && (IsDialogClosed || IsMenuUpdateForced)))) {
+        GetFavoritePaths(FavoritePaths, FavoritesDir)
+    }
+
+    if (ShowManagers || ShowRecents) {
+        ; Disable clipboard analysis while file managers transfer data through it
+        OnClipboardChange("GetClipboardPaths", false)
+        GetManagersPaths(ManagersPaths := []
+               , ListerIndex,    ShowAllDesktops
+               , ActivePaneOnly, ActiveTabOnly, ShowLockedTabs)
+    }
+
+    OnClipboardChange("GetClipboardPaths", ShowClipboard)
+    try RefreshRecentFolderCache()
+}
+
+GetManagersPaths(ByRef paths, _listerIndex := 0, _allDesktops := false, _activePaneOnly := false, _activeTabOnly := false, _showLockedTabs := false) {
     ; Requests paths from all applications whose window class
     ; is recognized as a known file manager class (in Z-order).
 
@@ -70,7 +88,7 @@ GetPaths(ByRef paths, _listerIndex := 0, _allDesktops := false, _activePaneOnly 
 GetClipboardPaths(_dataType) {
     ; If the clipboard contents is text, cuts the path where the file is stored.
     ; If the path is valid, adds to the array and returns true
-    global ClipboardPaths
+    global ClipboardPaths, IsMenuUpdateForced
     Sleep 150
 
     _clip := A_Clipboard
@@ -78,61 +96,69 @@ GetClipboardPaths(_dataType) {
         return
 
     try {
-        Loop, parse, _clip, `n
+        Loop, parse, _clip, `n, `r
         {
-            if !(_path := A_LoopField)
+            if !(_path := GetResolvedPath(A_LoopField))
                 continue
-            
-            ; Resolve and normalize
-            if ValidateDirectory("", _path) {
-                ClipboardPaths.push([_path, "Clipboard"])
-                continue
+
+            if IsFile(_path) {
+                ; Get location of the resolved file
+                if !(_len := InStr(_path, "\",, -1))
+                    continue
+
+                _path := SubStr(_path, 1, _len - 1)
             }
 
-            if !IsFile(_path)
-                continue
-            
-            ; Get location of the resolved file
-            if !(_len := InStr(_path, "\",, -1))
-                continue
-
-            _path := SubStr(_path, 1, _len - 1)
+            ; Resolve and normalize
             if ValidateDirectory("", _path)
-                ClipboardPaths.push([_path, "Clipboard"])
+                ClipboardPaths.insertAt(1, [_path, "Clipboard"])
         }
     } catch _ex {
         LogException(_ex)
     }
+    
+    ; Leave only unique paths at the top
+    ClipboardPaths := GetUniqPaths(ClipboardPaths)
 
-    ; Force menu update
-    DeleteMenu()
+    ; Force async menu re-creation
+    IsMenuUpdateForced := true
 }
 
 GetFavoritePaths(ByRef paths, ByRef favoritesDir) {
-    ; Analyzes shortcuts from FavoritesDir and adds the target path / working directory to the array along with metadata.
+    ; Analyzes shortcuts from FavoritesDir and adds the target path 
+    ; or working directory to the array along with metadata.
     ; Returns the number of added paths.
+    static lastPaths := {}
+    paths  := []
     _count := 0
-
-    static time := "", _cachedDir := ""
-    _time := ""
-    try {
-        FileGetTime, _time, % favoritesDir, M
-        if (_time != "" && _time = time && _cachedDir = favoritesDir)
-            return 0
-    }
-    _cachedDir := favoritesDir
-    time := _time
-    paths := []
 
     Loop, files, % favoritesDir "\*.lnk", R
 	{
         try {
-            FileGetShortcut, % A_LoopFileFullPath, _path, _workingDir,, _title, _icon, _iconNumber
+            _file := A_LoopFileFullPath
+            _time := A_LoopFileTimeModified
+            
+            if (lastPaths.HasKey(_file)
+             && lastPaths[_file].time = _time) {
+                paths.push(lastPaths[_file].item)
+                _count++
+                continue
+            }
+            
+            FileGetShortcut, % _file, _path, _workingDir,, _title, _icon, _iconNumber
+            
+            _path := GetResolvedPath(_path)
+            if IsFile(_path) {
+                ; Get location of the resolved file
+                if !(_len := InStr(_path, "\",, -1))
+                    continue
 
-            if (!_path || !ValidateDirectory("", _path))
+                _path := SubStr(_path, 1, _len - 1)
+            }
+
+            if !ValidateDirectory("", _path)
                 _path := _workingDir
-
-            if (!_path || !ValidateDirectory("", _path))
+            if !ValidateDirectory("", _path)
                 continue
 
             if _icon
@@ -142,41 +168,17 @@ GetFavoritePaths(ByRef paths, ByRef favoritesDir) {
 
             if (_title := Trim(_title, " `t")) {
                 _title := ExpandVariables(_title)
-                paths.push([_path, _icon, _iconNumber, _title])
+                _item  := [_path, _icon, _iconNumber, _title]
             } else {
-                paths.push([_path, _icon, _iconNumber])
+                _item  := [_path, _icon, _iconNumber]
             }
+            
+            paths.push(_item)
+            lastPaths[_file] := {item: _item, time: _time}
             _count++
         } catch _ex {
             LogException(_ex)
         }
 	}
     return _count
-}
-
-ReadPinnedPaths(ByRef paths) {
-    _paths := ReadValue("PinnedPaths", "App", A_Space)
-    if _paths {
-        loop, parse, _paths, `|
-        {
-            paths.push([A_LoopField, "Pin"])
-        }
-    }
-
-    return paths.length()
-}
-
-WritePinnedPaths(ByRef paths) {
-    _length := paths.length()
-    _paths  := ""
-
-    if _length {
-        for _, _arr in GetUniqPaths(paths)
-            _paths .= "|" . _arr[1]
-
-        _paths := LTrim(_paths, "|")
-    }
-
-    WriteValue("PinnedPaths", _paths, "App")
-    return _length
 }

@@ -1,4 +1,4 @@
-﻿GetTotalIni(ByRef winId, ByRef processId) {
+GetTotalIni(ByRef winId, ByRef processId) {
     /*
     Searches for the location of wincmd.ini
     Needed to create usercmd.ini in that directory

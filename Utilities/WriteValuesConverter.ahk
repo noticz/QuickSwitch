@@ -124,4 +124,3 @@ Convert(moveLeft := false, moveRight := false) {
       ? StrReplace(RTrim(output, "`n"), quote,,,, 1) 
       : RTrim(output, "`n")
 }
-
